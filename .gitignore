@@ -1,0 +1,11 @@
+/bin/
+/dist/
+*.test
+*.out
+.DS_Store
+.env
+*.pem
+*.key
+*.priv
+*.private.json
+/private/

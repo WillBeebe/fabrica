@@ -1,0 +1,73 @@
+{
+  "default_packing": "best_fit",
+  "total_budget": 5000,
+  "owner_budgets": {
+    "job-alpha": 1500,
+    "job-beta": 1500,
+    "job-gamma": 600
+  },
+  "machines": [
+    {
+      "id": "workstation-gpu-01",
+      "labels": {
+        "zone": "local-lab",
+        "arch": "amd64",
+        "tier": "gpu"
+      },
+      "cpu_milli": 8000,
+      "memory_mib": 32768,
+      "accelerators": [
+        {
+          "model": "nvidia-l4",
+          "count": 1,
+          "vram_mib": 24576
+        }
+      ],
+      "cost": {
+        "base_per_sec": 1,
+        "cpu_core_per_sec": 1,
+        "accel_per_unit_per_sec": {
+          "nvidia-l4": 10
+        }
+      }
+    },
+    {
+      "id": "studio-unified-02",
+      "labels": {
+        "zone": "local-lab",
+        "arch": "arm64",
+        "tier": "unified"
+      },
+      "cpu_milli": 12000,
+      "memory_mib": 65536,
+      "accelerators": [
+        {
+          "model": "apple-m4-max",
+          "count": 1,
+          "vram_mib": 49152
+        }
+      ],
+      "cost": {
+        "base_per_sec": 1,
+        "cpu_core_per_sec": 1,
+        "accel_per_unit_per_sec": {
+          "apple-m4-max": 8
+        }
+      }
+    },
+    {
+      "id": "mini-cpu-03",
+      "labels": {
+        "zone": "local-lab",
+        "arch": "arm64",
+        "tier": "cpu"
+      },
+      "cpu_milli": 4000,
+      "memory_mib": 16384,
+      "cost": {
+        "base_per_sec": 1,
+        "cpu_core_per_sec": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,143 @@
+{
+  "name": "competing-gpu-jobs",
+  "description": "Two competing jobs contend for nvidia-l4 capacity; job-beta reuses the GPU once job-alpha expires.",
+  "start_time": "2026-12-13T12:00:00Z",
+  "events": [
+    {
+      "at_sec": 0,
+      "action": "reserve",
+      "note": "job-alpha claims nvidia-l4 for 60s",
+      "request": {
+        "request_id": "req-alpha-1",
+        "owner": "job-alpha",
+        "cpu_milli": 4000,
+        "memory_mib": 8192,
+        "duration_seconds": 60,
+        "max_budget": 1000,
+        "required_labels": {
+          "zone": "local-lab"
+        },
+        "accelerators": [
+          {
+            "model": "nvidia-l4",
+            "count": 1,
+            "min_vram_mib": 16384
+          }
+        ]
+      }
+    },
+    {
+      "at_sec": 5,
+      "action": "reserve",
+      "note": "job-alpha retries identical request_id safely",
+      "request": {
+        "request_id": "req-alpha-1",
+        "owner": "job-alpha",
+        "cpu_milli": 4000,
+        "memory_mib": 8192,
+        "duration_seconds": 60,
+        "max_budget": 1000,
+        "required_labels": {
+          "zone": "local-lab"
+        },
+        "accelerators": [
+          {
+            "model": "nvidia-l4",
+            "count": 1,
+            "min_vram_mib": 16384
+          }
+        ]
+      }
+    },
+    {
+      "at_sec": 10,
+      "action": "reserve",
+      "note": "conflicting reuse of req-alpha-1 is rejected",
+      "request": {
+        "request_id": "req-alpha-1",
+        "owner": "job-alpha",
+        "cpu_milli": 6000,
+        "memory_mib": 8192,
+        "duration_seconds": 60,
+        "max_budget": 1000,
+        "required_labels": {
+          "zone": "local-lab"
+        },
+        "accelerators": [
+          {
+            "model": "nvidia-l4",
+            "count": 1,
+            "min_vram_mib": 16384
+          }
+        ]
+      }
+    },
+    {
+      "at_sec": 15,
+      "action": "reserve",
+      "note": "competing job-beta is blocked while nvidia-l4 is reserved",
+      "request": {
+        "request_id": "req-beta-1",
+        "owner": "job-beta",
+        "cpu_milli": 4000,
+        "memory_mib": 16384,
+        "duration_seconds": 45,
+        "max_budget": 900,
+        "required_labels": {
+          "zone": "local-lab"
+        },
+        "accelerators": [
+          {
+            "model": "nvidia-l4",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "at_sec": 20,
+      "action": "reserve",
+      "note": "CPU-only arm64 job-gamma packs onto mini-cpu-03 without stranding idle accelerators",
+      "request": {
+        "request_id": "req-gamma-1",
+        "owner": "job-gamma",
+        "cpu_milli": 2000,
+        "memory_mib": 4096,
+        "duration_seconds": 40,
+        "max_budget": 300,
+        "required_labels": {
+          "zone": "local-lab",
+          "arch": "arm64"
+        }
+      }
+    },
+    {
+      "at_sec": 30,
+      "action": "release",
+      "note": "job-gamma releases early and receives pro-rata refund",
+      "request_id": "req-gamma-1"
+    },
+    {
+      "at_sec": 60,
+      "action": "reserve",
+      "note": "job-alpha expires at t=60s; job-beta reuses freed nvidia-l4",
+      "request": {
+        "request_id": "req-beta-1",
+        "owner": "job-beta",
+        "cpu_milli": 4000,
+        "memory_mib": 16384,
+        "duration_seconds": 45,
+        "max_budget": 900,
+        "required_labels": {
+          "zone": "local-lab"
+        },
+        "accelerators": [
+          {
+            "model": "nvidia-l4",
+            "count": 1
+          }
+        ]
+      }
+    }
+  ]
+}

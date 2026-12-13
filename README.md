@@ -1,0 +1,136 @@
+# fabrica
+
+> **Status:** Experimental standalone first milestone (Go 1.26, standard library only).
+
+`fabrica` is a deterministic, concurrency-safe cooperative scheduler for local compute resources (CPU millicores, memory MiB, and discrete accelerators) with explicit time-bounded reservations, exact integer budget accounting, idempotent request retries, and overflow-checked arithmetic.
+
+`fabrica` models and simulates scheduling decisions purely in-process. It **never** launches OS processes, **never** makes network calls, and **never** mutates host OS resource controls.
+
+## Features
+
+- **Structured Machine Inventory:** Models per-machine CPU (`cpu_milli`), memory (`memory_mib`), discrete accelerator pools (`model`, `count`, `vram_mib`), key/value labels, cordoned state, and integer credit pricing (`base_per_sec`, `cpu_core_per_sec`, `memory_gib_per_sec`, `accel_per_unit_per_sec`).
+- **Constraint Matching:** Supports `required_labels`, `forbidden_labels`, `allowed_machines`, `excluded_machines`, exact accelerator model matching, and wildcard `min_vram_mib` matching (tightest sufficient VRAM first).
+- **Deterministic Packing Policies:**
+  - `best_fit` (default): packs onto the tightest-fitting eligible host while preferring hosts without idle accelerators for CPU-only workloads.
+  - `least_allocated`: spreads workloads onto the host with the highest proportional remaining headroom.
+  - `lowest_cost`: selects the lowest estimated credit cost first, breaking ties with `best_fit`.
+  - All ties break deterministically by cost and lexicographical `machine.id` using exact integer 128-bit parts-per-million scoring (no floating-point drift or Go map iteration nondeterminism).
+- **Zero-Overcommit Concurrency:** All state mutations run under a single mutex with automatic pre-operation lease expiration sweeps and strict non-overcommit invariants verified under `go test -race`.
+- **Time-Bounded Leases, Early Release & Expiry:** Reservations expire deterministically at `now >= expires_at`, freeing compute capacity immediately for reuse. Early `Release` reclaims capacity and issues a deterministic pro-rata credit refund for unused whole seconds.
+- **Idempotency & Conflict Safety:** Retrying an accepted `request_id` with identical normalized parameters returns the original reservation (`replayed: true`) without double-allocating capacity or budget. Reusing a `request_id` with any differing parameter returns `ErrRequestConflict` even after release or expiry.
+- **Strict Overflow Checks:** Checked 64-bit/128-bit arithmetic guards cluster capacity sums, reservation resource accounting, credit cost calculations, budget totals, and lease expiration timestamps against silent wraparound.
+- **Legatus-Ready Reporting:** All CLI commands emit a single `agent-report/v1` JSON object on stdout with statuses `ok`, `attention`, or `error`.
+
+## Working Commands
+
+Run all commands from the `fabrica/` module directory:
+
+```bash
+# Offline zero-flag demo (emits exactly one agent-report/v1 JSON object on stdout)
+go run ./cmd/fabrica demo
+
+# Replay a real JSON inventory and request trace (competing jobs + expiry reuse)
+go run ./cmd/fabrica simulate \
+  --inventory ./examples/inventory.json \
+  --trace ./examples/trace.json
+
+# Fail with exit code 1 if any trace event is denied or conflicts
+go run ./cmd/fabrica simulate \
+  --inventory ./examples/inventory.json \
+  --trace ./examples/trace.json \
+  --strict
+
+# Override packing policy on a trace replay
+go run ./cmd/fabrica simulate \
+  --inventory ./examples/inventory.json \
+  --trace ./examples/trace.json \
+  --packing lowest_cost
+
+# Validate inventory and trace JSON files
+go run ./cmd/fabrica validate \
+  --inventory ./examples/inventory.json \
+  --trace ./examples/trace.json
+
+# Plan placement for a single JSON reservation request
+go run ./cmd/fabrica pack \
+  --inventory ./examples/inventory.json \
+  --request ./examples/request.json
+
+# Run tests (including race detector) and static analysis
+go test -race ./...
+go vet ./...
+```
+
+### CLI Exit Codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Success (`ok`, or `attention` in non-strict `simulate`) |
+| `1` | Validation failure, unschedulable `pack`, `--strict` denial/conflict, or I/O error |
+| `2` | CLI usage error or invalid flag |
+
+## Library Usage
+
+```go
+package main
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/WillBeebe/fabrica"
+)
+
+func main() {
+	clock := fabrica.NewManualClock(time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC))
+	inv, _ := fabrica.DemoScenario()
+
+	sched, err := fabrica.NewScheduler(inv, fabrica.WithClock(clock))
+	if err != nil {
+		panic(err)
+	}
+
+	res, err := sched.Reserve(fabrica.ReserveRequest{
+		RequestID:       "req-1",
+		Owner:           "job-alpha",
+		CPUMilli:        4000,
+		MemoryMiB:       8192,
+		DurationSeconds: 60,
+		Accelerators:    []fabrica.AcceleratorRequirement{{Model: "nvidia-l4", Count: 1}},
+	})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Printf("reserved %s on %s (cost=%d)\n", res.ID, res.MachineID, res.Cost)
+}
+```
+
+## Current Limitations
+
+This milestone is intentionally scoped to an offline, in-memory cooperative scheduling kernel and trace simulator:
+
+- **In-memory state only:** Reservations, request-ID history, and budget ledgers are not persisted to disk; restarting a process starts with fresh state.
+- **Unbounded request-ID history:** To preserve conflict detection after expiry/release, `byRequestID` retains seen request fingerprints in memory for the lifetime of the `Scheduler` instance. Long-running daemons will need bounded retention/compaction windows.
+- **No process execution or OS enforcement:** `fabrica` does not launch jobs, set cgroups/rlimits, or isolate GPU devices (`CUDA_VISIBLE_DEVICES`); enforcement is purely cooperative.
+- **Single-host placement per reservation:** Each `ReserveRequest` is placed atomically on one machine; multi-machine gang scheduling, preemption, and lease renewal/extension (`Extend`) are not yet implemented.
+- **Static inventory:** Machines and budgets are fixed at `NewScheduler` construction time; dynamic node registration, heartbeats, and live hardware probing are out of scope for v0.
+- **Whole-second billing granularity:** Reservation costs and early-release refunds round up to whole seconds using integer credit arithmetic.
+
+## Integration Roadmap (Nexum / Comlink / Nectere)
+
+Planned future milestones (none implemented in this standalone v0 module):
+
+1. **Nexum (`github.com/WillBeebe/nexum/v3`):**
+   - Bind `fabrica` reservations to signed Nexum `TaskLease` lifecycles so compute leases automatically track task lease generations, renewals, and revocation.
+   - Export canonical reservation transcripts and utilization proofs into Nexum `EvidenceManifest` artifacts for independent witness verification.
+   - Align owner credit ledgers with Nexum budget transfer envelopes (`nex_budget_transfer`).
+2. **Comlink (Cross-Host Federation):**
+   - Federate local `fabrica` machine inventories across peer hosts over Comlink with cryptographically signed capacity advertisements and remote reservation handoffs.
+   - Coordinate cross-host lease expiry and fencing tokens so network partitions cannot cause double-booked accelerators.
+3. **Nectere (Multi-Agent Swarm Runtime & Legatus):**
+   - Expose `fabrica` as a resource admission gate before `nex_worker_spawn` allocates heavy local inference or test workloads.
+   - Feed `fabrica` `agent-report/v1` JSON reports directly into `legatus` dashboards alongside sibling ecosystem tools (`probatio`, `speculum`, `vestigium`, `arbiter`).
+
+## Ecosystem
+
+Run `go run ./cmd/fabrica demo` to print a local example report for [Legatus](https://github.com/WillBeebe/legatus). See the [ecosystem plan](https://github.com/WillBeebe/legatus/blob/main/docs/roadmap.md) for the next integration milestones.

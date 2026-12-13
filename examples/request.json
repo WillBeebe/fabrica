@@ -1,0 +1,17 @@
+{
+  "request_id": "req-eval-arm64-1",
+  "owner": "job-gamma",
+  "cpu_milli": 2000,
+  "memory_mib": 8192,
+  "duration_seconds": 30,
+  "max_budget": 500,
+  "required_labels": {
+    "arch": "arm64"
+  },
+  "accelerators": [
+    {
+      "count": 1,
+      "min_vram_mib": 32768
+    }
+  ]
+}

@@ -1,0 +1,132 @@
+# Reusable GitHub Actions CI workflow template for all ten standalone
+# WillBeebe agent ecosystem Go repositories.
+# Copy to .github/workflows/test.yml without repo-specific edits.
+# Uses read-only contents scope, default Go proxy/checksums, and no credentials or releases.
+
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test and validate demo
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GOWORK: "off"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Go from go.mod
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Check formatting (gofmt)
+        shell: bash
+        run: |
+          set -euo pipefail
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "Files not formatted with gofmt:" >&2
+            echo "$unformatted" >&2
+            exit 1
+          fi
+
+      - name: Vet and test root module
+        shell: bash
+        run: |
+          set -euo pipefail
+          go vet ./...
+          go test -race -count=1 ./...
+
+      - name: Vet and test nested examples/handoff module
+        if: hashFiles('examples/handoff/go.mod') != ''
+        working-directory: examples/handoff
+        shell: bash
+        run: |
+          set -euo pipefail
+          go vet ./...
+          go test -race -count=1 ./...
+
+      - name: Validate demo output (agent-report/v1)
+        shell: bash
+        run: |
+          set -euo pipefail
+          module_path="$(go list -m)"
+          project="${module_path##*/}"
+          if [[ ! "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || [ ! -d "./cmd/${project}" ]; then
+            echo "Could not resolve ./cmd/${project} from module '${module_path}'." >&2
+            exit 1
+          fi
+
+          tmp_dir="$(mktemp -d)"
+          trap 'rm -rf "$tmp_dir"' EXIT
+          stdout_file="${tmp_dir}/${project}.json"
+          stderr_file="${tmp_dir}/${project}.stderr.log"
+
+          if ! go run "./cmd/${project}" demo >"$stdout_file" 2>"$stderr_file"; then
+            echo "Demo failed for ${project}:" >&2
+            cat "$stderr_file" >&2
+            exit 1
+          fi
+
+          python3 - "$project" "$stdout_file" <<'PY'
+          import json, sys
+
+          expected, path = sys.argv[1], sys.argv[2]
+          with open(path, "r", encoding="utf-8") as fh:
+              raw = fh.read()
+          if not raw.strip():
+              raise SystemExit(f"{expected}: demo stdout is empty")
+
+          def no_const(tok):
+              raise ValueError(f"disallowed JSON constant: {tok}")
+
+          def no_dups(pairs):
+              out = {}
+              for k, v in pairs:
+                  if k in out:
+                      raise ValueError(f"duplicate JSON key: {k!r}")
+                  out[k] = v
+              return out
+
+          try:
+              doc = json.loads(raw, parse_constant=no_const, object_pairs_hook=no_dups)
+          except Exception as exc:
+              raise SystemExit(f"{expected}: stdout is not one valid JSON object: {exc}")
+
+          if not isinstance(doc, dict):
+              raise SystemExit(f"{expected}: top-level JSON must be an object")
+
+          errs = []
+          if doc.get("schema") != "agent-report/v1":
+              errs.append(f"schema={doc.get('schema')!r}")
+          if doc.get("project") != expected:
+              errs.append(f"project={doc.get('project')!r} (expected {expected!r})")
+          if doc.get("status") not in ("ok", "attention", "error"):
+              errs.append(f"status={doc.get('status')!r}")
+          if not isinstance(doc.get("summary"), str) or not doc["summary"].strip():
+              errs.append("summary must be non-empty string")
+          if not isinstance(doc.get("result"), dict):
+              errs.append("result must be JSON object")
+          if errs:
+              raise SystemExit(f"{expected}: invalid agent-report/v1: " + "; ".join(errs))
+
+          print(f"{expected}: valid agent-report/v1 (status={doc['status']}, keys={len(doc['result'])})")
+          PY
