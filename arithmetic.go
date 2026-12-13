@@ -117,16 +117,17 @@ func ceilSeconds(d time.Duration) (int64, error) {
 	return sec, nil
 }
 
+// maxReservationTTL bounds time-bounded reservations to prevent extreme future
+// timestamps from overflowing time.Time or Unix nanosecond arithmetic.
+const maxReservationTTL = 100 * 365 * 24 * time.Hour
+
 // checkedAddTime adds ttl to base and verifies the timestamp advances without
 // overflow/wraparound.
 func checkedAddTime(base time.Time, ttl time.Duration) (time.Time, error) {
 	if ttl <= 0 {
 		return time.Time{}, ErrInvalidRequest
 	}
-	// Guard against extreme future years that could overflow Unix nanoseconds
-	// or time.Time internal wall/ext representation.
-	const maxTTL = 100 * 365 * 24 * time.Hour
-	if ttl > maxTTL {
+	if ttl > maxReservationTTL {
 		return time.Time{}, ErrOverflow
 	}
 	exp := base.Add(ttl)

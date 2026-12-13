@@ -204,9 +204,23 @@ func ValidateTrace(tr Trace) error {
 			if ev.Request == nil {
 				return fmt.Errorf("%w: event[%d] reserve requires request object", ErrInvalidRequest, i)
 			}
+			if err := ValidateReserveRequest(*ev.Request); err != nil {
+				return fmt.Errorf("event[%d] invalid reserve request: %w", i, err)
+			}
 		case ActionRelease:
-			if strings.TrimSpace(ev.ReservationID) == "" && strings.TrimSpace(ev.RequestID) == "" {
+			hasResID := ev.ReservationID != ""
+			hasReqID := ev.RequestID != ""
+			if !hasResID && !hasReqID {
 				return fmt.Errorf("%w: event[%d] release requires reservation_id or request_id", ErrInvalidRequest, i)
+			}
+			if hasResID && hasReqID {
+				return fmt.Errorf("%w: event[%d] release must specify exactly one of reservation_id or request_id, not both", ErrInvalidRequest, i)
+			}
+			if hasResID && (strings.TrimSpace(ev.ReservationID) == "" || ev.ReservationID != strings.TrimSpace(ev.ReservationID)) {
+				return fmt.Errorf("%w: event[%d] release reservation_id must be non-empty without surrounding whitespace", ErrInvalidRequest, i)
+			}
+			if hasReqID && (strings.TrimSpace(ev.RequestID) == "" || ev.RequestID != strings.TrimSpace(ev.RequestID)) {
+				return fmt.Errorf("%w: event[%d] release request_id must be non-empty without surrounding whitespace", ErrInvalidRequest, i)
 			}
 		case ActionExpire, ActionSnapshot:
 			// No extra fields required.
@@ -306,9 +320,12 @@ func RunTrace(inv Inventory, tr Trace) (*TraceResult, error) {
 		case ActionRelease:
 			var released Reservation
 			var rerr error
-			if ev.ReservationID != "" {
+			switch {
+			case ev.ReservationID != "" && ev.RequestID != "":
+				rerr = fmt.Errorf("%w: release must specify exactly one of reservation_id or request_id", ErrInvalidRequest)
+			case ev.ReservationID != "":
 				released, rerr = sched.Release(ev.ReservationID)
-			} else {
+			default:
 				released, rerr = sched.ReleaseByRequestID(ev.RequestID)
 			}
 			if rerr != nil {

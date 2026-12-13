@@ -161,3 +161,97 @@ func TestCLI_FailureExits(t *testing.T) {
 		})
 	}
 }
+
+func TestCLI_AstraRegressions(t *testing.T) {
+	tmp := t.TempDir()
+
+	// 1. Padded owner_budgets key rejected by validate.
+	paddedBudgetInv := filepath.Join(tmp, "padded-budget.json")
+	if err := os.WriteFile(paddedBudgetInv, []byte(`{
+		"owner_budgets": {"alice ": 1},
+		"machines": [{"id": "m1", "cpu_milli": 2000, "memory_mib": 4096, "cost": {"base_per_sec": 2}}]
+	}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errBuf bytes.Buffer
+	if code := run([]string{"validate", "--inventory", paddedBudgetInv}, &out, &errBuf); code != 1 {
+		t.Fatalf("validate padded owner_budgets exit = %d, want 1", code)
+	}
+	if rep := decodeSingleReport(t, out.Bytes()); rep.Status != fabrica.ReportStatusError {
+		t.Fatalf("validate padded owner_budgets status = %q, want error", rep.Status)
+	}
+
+	// 2. pack --packing lowest_cost chooses B (cost 1) over A (cost 10) within max_budget=2.
+	accelInv := filepath.Join(tmp, "accel-inv.json")
+	if err := os.WriteFile(accelInv, []byte(`{
+		"machines": [{
+			"id": "gpu-box",
+			"cpu_milli": 8000,
+			"memory_mib": 32768,
+			"accelerators": [
+				{"model": "A", "count": 2, "vram_mib": 16000},
+				{"model": "B", "count": 1, "vram_mib": 32000}
+			],
+			"cost": {"accel_per_unit_per_sec": {"A": 10, "B": 1}}
+		}]
+	}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wildReq := filepath.Join(tmp, "wild-req.json")
+	if err := os.WriteFile(wildReq, []byte(`{
+		"request_id": "req-low-cost",
+		"owner": "alice",
+		"duration_seconds": 1,
+		"max_budget": 2,
+		"accelerators": [{"count": 1}]
+	}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := run([]string{"pack", "--inventory", accelInv, "--request", wildReq, "--packing", "lowest_cost"}, &out, &errBuf); code != 0 {
+		t.Fatalf("pack lowest_cost exit = %d, stderr = %s, stdout = %s", code, errBuf.String(), out.String())
+	}
+	rep := decodeSingleReport(t, out.Bytes())
+	if rep.Status != fabrica.ReportStatusOK {
+		t.Fatalf("pack lowest_cost status = %q, want ok", rep.Status)
+	}
+
+	// 3. validate and simulate --strict reject contradictory dual-ID release.
+	contraTrace := filepath.Join(tmp, "contra-trace.json")
+	if err := os.WriteFile(contraTrace, []byte(`{
+		"events": [
+			{"at_sec": 0, "action": "reserve", "request": {"request_id": "r1", "owner": "alice", "cpu_milli": 1000, "duration_seconds": 10}},
+			{"at_sec": 1, "action": "reserve", "request": {"request_id": "r2", "owner": "bob", "cpu_milli": 1000, "duration_seconds": 10}},
+			{"at_sec": 2, "action": "release", "reservation_id": "res-000001", "request_id": "r2"}
+		]
+	}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := run([]string{"validate", "--inventory", accelInv, "--trace", contraTrace}, &out, &errBuf); code != 1 {
+		t.Fatalf("validate contradictory release exit = %d, want 1", code)
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := run([]string{"simulate", "--inventory", accelInv, "--trace", contraTrace, "--strict"}, &out, &errBuf); code != 1 {
+		t.Fatalf("simulate --strict contradictory release exit = %d, want 1", code)
+	}
+
+	// 4. validate rejects reserve event with empty request: {}.
+	emptyReqTrace := filepath.Join(tmp, "empty-req-trace.json")
+	if err := os.WriteFile(emptyReqTrace, []byte(`{
+		"events": [{"at_sec": 0, "action": "reserve", "request": {}}]
+	}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := run([]string{"validate", "--inventory", accelInv, "--trace", emptyReqTrace}, &out, &errBuf); code != 1 {
+		t.Fatalf("validate empty reserve request exit = %d, want 1", code)
+	}
+	if rep := decodeSingleReport(t, out.Bytes()); rep.Status != fabrica.ReportStatusError {
+		t.Fatalf("validate empty reserve request status = %q, want error", rep.Status)
+	}
+}

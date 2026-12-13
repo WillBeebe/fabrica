@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"fmt"
 	"maps"
+	"math"
+	"math/bits"
 	"slices"
 	"strings"
 	"sync"
@@ -87,8 +89,8 @@ func ValidateInventory(inv Inventory) error {
 		return fmt.Errorf("%w: total_budget must be non-negative", ErrInvalidInventory)
 	}
 	for owner, limit := range inv.OwnerBudgets {
-		if strings.TrimSpace(owner) == "" {
-			return fmt.Errorf("%w: owner_budgets contains empty owner", ErrInvalidInventory)
+		if strings.TrimSpace(owner) == "" || owner != strings.TrimSpace(owner) {
+			return fmt.Errorf("%w: owner_budgets contains empty or padded owner %q", ErrInvalidInventory, owner)
 		}
 		if limit < 0 {
 			return fmt.Errorf("%w: owner_budgets[%q] must be non-negative", ErrInvalidInventory, owner)
@@ -117,8 +119,8 @@ func ValidateInventory(inv Inventory) error {
 			return fmt.Errorf("%w: machine %q has negative cost rate", ErrInvalidInventory, m.ID)
 		}
 		for model, rate := range m.Cost.AccelPerUnitPerSec {
-			if strings.TrimSpace(model) == "" {
-				return fmt.Errorf("%w: machine %q has empty accelerator cost key", ErrInvalidInventory, m.ID)
+			if strings.TrimSpace(model) == "" || model != strings.TrimSpace(model) {
+				return fmt.Errorf("%w: machine %q has empty or padded accelerator cost key %q", ErrInvalidInventory, m.ID, model)
 			}
 			if rate < 0 {
 				return fmt.Errorf("%w: machine %q has negative accelerator cost rate for %q", ErrInvalidInventory, m.ID, model)
@@ -246,7 +248,18 @@ type normalizedRequest struct {
 	fingerprint     string
 }
 
+// ValidateReserveRequest validates a ReserveRequest's fields independently of
+// cluster inventory or runtime contention.
+func ValidateReserveRequest(req ReserveRequest) error {
+	_, err := normalizeRequestWithDefault(req, PackingBestFit)
+	return err
+}
+
 func (s *Scheduler) normalizeRequest(req ReserveRequest) (normalizedRequest, error) {
+	return normalizeRequestWithDefault(req, s.defaultPacking)
+}
+
+func normalizeRequestWithDefault(req ReserveRequest, defaultPacking PackingPolicy) (normalizedRequest, error) {
 	if strings.TrimSpace(req.RequestID) == "" || req.RequestID != strings.TrimSpace(req.RequestID) {
 		return normalizedRequest{}, fmt.Errorf("%w: request_id must be non-empty without surrounding whitespace", ErrInvalidRequest)
 	}
@@ -289,6 +302,9 @@ func (s *Scheduler) normalizeRequest(req ReserveRequest) (normalizedRequest, err
 		}
 		ttl = fromSec
 	}
+	if ttl > maxReservationTTL {
+		return normalizedRequest{}, fmt.Errorf("%w: reservation ttl exceeds maximum horizon", ErrOverflow)
+	}
 
 	billableSec, err := ceilSeconds(ttl)
 	if err != nil {
@@ -297,7 +313,7 @@ func (s *Scheduler) normalizeRequest(req ReserveRequest) (normalizedRequest, err
 
 	packing := req.Packing
 	if packing == "" {
-		packing = s.defaultPacking
+		packing = defaultPacking.normalized()
 	}
 
 	seenExact := make(map[string]struct{})
@@ -353,15 +369,15 @@ func (s *Scheduler) normalizeRequest(req ReserveRequest) (normalizedRequest, err
 
 	allowedSet := make(map[string]struct{}, len(req.AllowedMachines))
 	for _, id := range req.AllowedMachines {
-		if strings.TrimSpace(id) == "" {
-			return normalizedRequest{}, fmt.Errorf("%w: allowed_machines contains empty id", ErrInvalidRequest)
+		if strings.TrimSpace(id) == "" || id != strings.TrimSpace(id) {
+			return normalizedRequest{}, fmt.Errorf("%w: allowed_machines contains empty or padded id %q", ErrInvalidRequest, id)
 		}
 		allowedSet[id] = struct{}{}
 	}
 	excludedSet := make(map[string]struct{}, len(req.ExcludedMachines))
 	for _, id := range req.ExcludedMachines {
-		if strings.TrimSpace(id) == "" {
-			return normalizedRequest{}, fmt.Errorf("%w: excluded_machines contains empty id", ErrInvalidRequest)
+		if strings.TrimSpace(id) == "" || id != strings.TrimSpace(id) {
+			return normalizedRequest{}, fmt.Errorf("%w: excluded_machines contains empty or padded id %q", ErrInvalidRequest, id)
 		}
 		excludedSet[id] = struct{}{}
 	}
@@ -609,44 +625,15 @@ func (s *Scheduler) selectCandidateLocked(nr normalizedRequest) (scoredCandidate
 			continue
 		}
 
-		grants, ok := matchDynamicAccelerators(m, nr)
-		if !ok {
-			continue
-		}
-
-		cost, err := estimateMachineCost(m, nr.cpuMilli, nr.memMiB, grants, nr.billableSec)
-		if err != nil {
-			sawOverflow = true
-			continue
-		}
-
-		if nr.maxBudget > 0 && cost > nr.maxBudget {
-			sawBudgetExceeded = true
-			continue
-		}
-
-		if ownerLimit, hasLimit := s.ownerBudgets[nr.owner]; hasLimit && ownerLimit > 0 {
-			projected, err := checkedAddInt64(s.ownerSpent[nr.owner], cost)
-			if err != nil {
+		assign := s.findBestMachineAssignmentLocked(m, nr)
+		if !assign.found {
+			if assign.sawOverflow {
 				sawOverflow = true
-				continue
 			}
-			if projected > ownerLimit {
+			if assign.sawBudgetExceeded {
 				sawBudgetExceeded = true
-				continue
 			}
-		}
-
-		if s.totalBudget > 0 {
-			projected, err := checkedAddInt64(s.totalSpent, cost)
-			if err != nil {
-				sawOverflow = true
-				continue
-			}
-			if projected > s.totalBudget {
-				sawBudgetExceeded = true
-				continue
-			}
+			continue
 		}
 
 		freeCPUAfter := freeCPU - nr.cpuMilli
@@ -664,8 +651,8 @@ func (s *Scheduler) selectCandidateLocked(nr normalizedRequest) (scoredCandidate
 
 		candidates = append(candidates, scoredCandidate{
 			machine:     m,
-			grants:      grants,
-			cost:        cost,
+			grants:      assign.grants,
+			cost:        assign.cost,
 			accelWaste:  accelWaste,
 			residualPPM: residualPPM,
 		})
@@ -774,66 +761,430 @@ func matchesStaticConstraints(m *machineState, nr normalizedRequest) bool {
 	return true
 }
 
-func matchDynamicAccelerators(m *machineState, nr normalizedRequest) ([]AcceleratorGrant, bool) {
-	if nr.totalAccelUnits == 0 {
-		return nil, true
-	}
-	freeByModel := make(map[string]int64, len(m.accels))
-	for _, model := range m.accelOrder {
-		as := m.accels[model]
-		freeByModel[model] = as.total - as.used
-	}
-	assigned := make(map[string]int64)
+const maxAccelSearchNodes = 100_000
 
-	for _, req := range nr.exactAccels {
-		as, ok := m.accels[req.Model]
-		if !ok || as.vramMiB < req.MinVRAMMiB || freeByModel[req.Model] < req.Count {
-			return nil, false
+type machineAssignment struct {
+	found             bool
+	sawOverflow       bool
+	sawBudgetExceeded bool
+	grants            []AcceleratorGrant
+	cost              int64
+}
+
+type uint128 struct {
+	hi uint64
+	lo uint64
+}
+
+func (a uint128) less(b uint128) bool {
+	if a.hi != b.hi {
+		return a.hi < b.hi
+	}
+	return a.lo < b.lo
+}
+
+func addUint128Product(sum uint128, count, vram int64) uint128 {
+	pHi, pLo := bits.Mul64(uint64(count), uint64(vram))
+	lo, carry := bits.Add64(sum.lo, pLo, 0)
+	hi, _ := bits.Add64(sum.hi, pHi, carry)
+	return uint128{hi: hi, lo: lo}
+}
+
+func (s *Scheduler) checkBudgetLocked(owner string, maxBudget, cost int64) (budgetExceeded, overflow bool) {
+	if maxBudget > 0 && cost > maxBudget {
+		return true, false
+	}
+	if _, err := checkedAddInt64(s.ownerSpent[owner], cost); err != nil {
+		return false, true
+	}
+	if _, err := checkedAddInt64(s.totalSpent, cost); err != nil {
+		return false, true
+	}
+	if ownerLimit, hasLimit := s.ownerBudgets[owner]; hasLimit && ownerLimit > 0 {
+		if s.ownerSpent[owner]+cost > ownerLimit {
+			return true, false
 		}
-		freeByModel[req.Model] -= req.Count
-		assigned[req.Model] += req.Count
+	}
+	if s.totalBudget > 0 && s.totalSpent+cost > s.totalBudget {
+		return true, false
+	}
+	return false, false
+}
+
+func (s *Scheduler) effectiveBudgetCapLocked(owner string, maxBudget int64) (hasCap bool, capVal int64) {
+	capVal = math.MaxInt64
+	if maxBudget > 0 {
+		hasCap = true
+		if maxBudget < capVal {
+			capVal = maxBudget
+		}
+	}
+	if ownerLimit, hasLimit := s.ownerBudgets[owner]; hasLimit && ownerLimit > 0 {
+		hasCap = true
+		rem := ownerLimit - s.ownerSpent[owner]
+		if rem < capVal {
+			capVal = rem
+		}
+	}
+	if s.totalBudget > 0 {
+		hasCap = true
+		rem := s.totalBudget - s.totalSpent
+		if rem < capVal {
+			capVal = rem
+		}
+	}
+	return hasCap, capVal
+}
+
+// findBestMachineAssignmentLocked searches for the best feasible, budget-valid
+// accelerator assignment on m for nr, trying alternative wildcard assignments
+// before rejecting for capacity or budget and ranking feasible grants according
+// to nr.packing (cost-first under PackingLowestCost, tightest-VRAM-first under
+// PackingBestFit and PackingLeastAllocated).
+func (s *Scheduler) findBestMachineAssignmentLocked(m *machineState, nr normalizedRequest) machineAssignment {
+	numPools := len(m.accelOrder)
+	modelToIdx := make(map[string]int, numPools)
+	poolFree := make([]int64, numPools)
+	poolVRAM := make([]int64, numPools)
+	for i, model := range m.accelOrder {
+		as := m.accels[model]
+		modelToIdx[model] = i
+		poolFree[i] = as.total - as.used
+		poolVRAM[i] = as.vramMiB
 	}
 
-	for _, req := range nr.wildcardAccels {
-		var bestModel string
-		var bestVRAM, bestFree int64
-		for _, model := range m.accelOrder {
-			as := m.accels[model]
-			free := freeByModel[model]
-			if as.vramMiB < req.MinVRAMMiB || free < req.Count {
+	assigned := make([]int64, numPools)
+	for _, req := range nr.exactAccels {
+		pIdx, ok := modelToIdx[req.Model]
+		if !ok || poolVRAM[pIdx] < req.MinVRAMMiB || poolFree[pIdx] < req.Count {
+			return machineAssignment{}
+		}
+		poolFree[pIdx] -= req.Count
+		assigned[pIdx] += req.Count
+	}
+
+	exactGrants := grantsFromCounts(m, assigned)
+	baseCost, baseErr := estimateMachineCost(m, nr.cpuMilli, nr.memMiB, exactGrants, nr.billableSec)
+
+	// Fast path: no wildcard accelerator requirements.
+	if len(nr.wildcardAccels) == 0 {
+		if baseErr != nil {
+			return machineAssignment{sawOverflow: true}
+		}
+		budgetExceeded, overflow := s.checkBudgetLocked(nr.owner, nr.maxBudget, baseCost)
+		if overflow {
+			return machineAssignment{sawOverflow: true}
+		}
+		if budgetExceeded {
+			return machineAssignment{sawBudgetExceeded: true}
+		}
+		return machineAssignment{
+			found:  true,
+			grants: exactGrants,
+			cost:   baseCost,
+		}
+	}
+
+	// Precompute per-pool per-unit cost over billableSec.
+	poolUnitCost := make([]int64, numPools)
+	poolUnitOverflow := make([]bool, numPools)
+	for i, model := range m.accelOrder {
+		rate, ok := m.cost.AccelPerUnitPerSec[model]
+		if !ok {
+			rate = m.cost.AccelPerUnitPerSec["*"]
+		}
+		uc, err := checkedMulNonNegInt64(rate, nr.billableSec)
+		if err != nil {
+			poolUnitOverflow[i] = true
+		} else {
+			poolUnitCost[i] = uc
+		}
+	}
+
+	type wildItem struct {
+		req      AcceleratorRequirement
+		eligible []int
+	}
+	items := make([]wildItem, len(nr.wildcardAccels))
+	for i, w := range nr.wildcardAccels {
+		var elig []int
+		for p := range numPools {
+			if poolVRAM[p] >= w.MinVRAMMiB && poolFree[p] >= w.Count {
+				elig = append(elig, p)
+			}
+		}
+		if len(elig) == 0 {
+			return machineAssignment{}
+		}
+		slices.SortFunc(elig, func(a, b int) int {
+			if nr.packing == PackingLowestCost {
+				if poolUnitOverflow[a] != poolUnitOverflow[b] {
+					if !poolUnitOverflow[a] {
+						return -1
+					}
+					return 1
+				}
+				if poolUnitCost[a] != poolUnitCost[b] {
+					if poolUnitCost[a] < poolUnitCost[b] {
+						return -1
+					}
+					return 1
+				}
+				if poolVRAM[a] != poolVRAM[b] {
+					if poolVRAM[a] < poolVRAM[b] {
+						return -1
+					}
+					return 1
+				}
+				return a - b
+			}
+			if poolVRAM[a] != poolVRAM[b] {
+				if poolVRAM[a] < poolVRAM[b] {
+					return -1
+				}
+				return 1
+			}
+			if poolUnitOverflow[a] != poolUnitOverflow[b] {
+				if !poolUnitOverflow[a] {
+					return -1
+				}
+				return 1
+			}
+			if poolUnitCost[a] != poolUnitCost[b] {
+				if poolUnitCost[a] < poolUnitCost[b] {
+					return -1
+				}
+				return 1
+			}
+			return a - b
+		})
+		items[i] = wildItem{req: w, eligible: elig}
+	}
+
+	// Order wildcards most-constrained first so infeasible branches prune early.
+	slices.SortFunc(items, func(a, b wildItem) int {
+		if len(a.eligible) != len(b.eligible) {
+			return len(a.eligible) - len(b.eligible)
+		}
+		if a.req.MinVRAMMiB != b.req.MinVRAMMiB {
+			if a.req.MinVRAMMiB > b.req.MinVRAMMiB {
+				return -1
+			}
+			return 1
+		}
+		if a.req.Count != b.req.Count {
+			if a.req.Count > b.req.Count {
+				return -1
+			}
+			return 1
+		}
+		return 0
+	})
+
+	// Precompute optimistic minimum additional cost for remaining wildcards[idx:].
+	minSuffixCost := make([]int64, len(items)+1)
+	minSuffixOverflow := make([]bool, len(items)+1)
+	for i := len(items) - 1; i >= 0; i-- {
+		minStep := int64(math.MaxInt64)
+		foundFinite := false
+		for _, p := range items[i].eligible {
+			if poolUnitOverflow[p] {
 				continue
 			}
-			if bestModel == "" ||
-				as.vramMiB < bestVRAM ||
-				(as.vramMiB == bestVRAM && free < bestFree) ||
-				(as.vramMiB == bestVRAM && free == bestFree && model < bestModel) {
-				bestModel = model
-				bestVRAM = as.vramMiB
-				bestFree = free
+			stepCost, err := checkedMulNonNegInt64(items[i].req.Count, poolUnitCost[p])
+			if err != nil {
+				continue
+			}
+			if !foundFinite || stepCost < minStep {
+				minStep = stepCost
+				foundFinite = true
 			}
 		}
-		if bestModel == "" {
-			return nil, false
+		if !foundFinite || minSuffixOverflow[i+1] {
+			minSuffixOverflow[i] = true
+			continue
 		}
-		freeByModel[bestModel] -= req.Count
-		assigned[bestModel] += req.Count
+		sum, err := checkedAddInt64(minStep, minSuffixCost[i+1])
+		if err != nil {
+			minSuffixOverflow[i] = true
+		} else {
+			minSuffixCost[i] = sum
+		}
 	}
 
-	models := make([]string, 0, len(assigned))
-	for model := range assigned {
-		models = append(models, model)
-	}
-	slices.Sort(models)
+	hasBudgetCap, budgetCap := s.effectiveBudgetCapLocked(nr.owner, nr.maxBudget)
 
-	grants := make([]AcceleratorGrant, 0, len(models))
-	for _, model := range models {
+	var (
+		baseVRAM uint128
+	)
+	for p, cnt := range assigned {
+		if cnt > 0 {
+			baseVRAM = addUint128Product(baseVRAM, cnt, poolVRAM[p])
+		}
+	}
+
+	var (
+		nodesVisited      int
+		capacityFeasible  bool
+		sawOverflow       bool
+		sawBudgetExceeded bool
+		hasBest           bool
+		bestCost          int64
+		bestVRAM          uint128
+		bestAssigned      []int64
+	)
+
+	var dfs func(idx, prevPos int, curCost int64, curOverflow bool, curVRAM uint128)
+	dfs = func(idx, prevPos int, curCost int64, curOverflow bool, curVRAM uint128) {
+		nodesVisited++
+		if nodesVisited > maxAccelSearchNodes {
+			return
+		}
+
+		if idx == len(items) {
+			capacityFeasible = true
+			if curOverflow {
+				sawOverflow = true
+				return
+			}
+			budgetExceeded, overflow := s.checkBudgetLocked(nr.owner, nr.maxBudget, curCost)
+			if overflow {
+				sawOverflow = true
+				return
+			}
+			if budgetExceeded {
+				sawBudgetExceeded = true
+				return
+			}
+			if !hasBest || assignmentBetter(nr.packing, curCost, curVRAM, assigned, bestCost, bestVRAM, bestAssigned) {
+				hasBest = true
+				bestCost = curCost
+				bestVRAM = curVRAM
+				bestAssigned = slices.Clone(assigned)
+			}
+			return
+		}
+
+		// Once at least one capacity-feasible assignment is known, prune branches
+		// that provably overflow, exceed budget, or cannot beat bestCost under lowest_cost.
+		if capacityFeasible {
+			if curOverflow || minSuffixOverflow[idx] {
+				sawOverflow = true
+				return
+			}
+			lowerBound, err := checkedAddInt64(curCost, minSuffixCost[idx])
+			if err != nil {
+				sawOverflow = true
+				return
+			}
+			if hasBudgetCap && lowerBound > budgetCap {
+				sawBudgetExceeded = true
+				return
+			}
+			if hasBest && nr.packing == PackingLowestCost && lowerBound > bestCost {
+				return
+			}
+		}
+
+		item := items[idx]
+		startPos := 0
+		if idx > 0 && item.req == items[idx-1].req {
+			startPos = prevPos
+		}
+
+		for pos := startPos; pos < len(item.eligible); pos++ {
+			p := item.eligible[pos]
+			if poolFree[p] < item.req.Count {
+				continue
+			}
+
+			nextOverflow := curOverflow || poolUnitOverflow[p]
+			nextCost := curCost
+			if !nextOverflow {
+				stepCost, err := checkedMulNonNegInt64(item.req.Count, poolUnitCost[p])
+				if err != nil {
+					nextOverflow = true
+				} else {
+					nextCost, err = checkedAddInt64(curCost, stepCost)
+					if err != nil {
+						nextOverflow = true
+					}
+				}
+			}
+
+			poolFree[p] -= item.req.Count
+			assigned[p] += item.req.Count
+			nextVRAM := addUint128Product(curVRAM, item.req.Count, poolVRAM[p])
+
+			dfs(idx+1, pos, nextCost, nextOverflow, nextVRAM)
+
+			assigned[p] -= item.req.Count
+			poolFree[p] += item.req.Count
+		}
+	}
+
+	dfs(0, 0, baseCost, baseErr != nil, baseVRAM)
+
+	if hasBest {
+		return machineAssignment{
+			found:  true,
+			grants: grantsFromCounts(m, bestAssigned),
+			cost:   bestCost,
+		}
+	}
+	if !capacityFeasible {
+		return machineAssignment{}
+	}
+	return machineAssignment{
+		sawOverflow:       sawOverflow,
+		sawBudgetExceeded: sawBudgetExceeded,
+	}
+}
+
+func assignmentBetter(policy PackingPolicy, aCost int64, aVRAM uint128, aCounts []int64, bCost int64, bVRAM uint128, bCounts []int64) bool {
+	if policy == PackingLowestCost {
+		if aCost != bCost {
+			return aCost < bCost
+		}
+		if aVRAM != bVRAM {
+			return aVRAM.less(bVRAM)
+		}
+		return countsLexGreater(aCounts, bCounts)
+	}
+	if aVRAM != bVRAM {
+		return aVRAM.less(bVRAM)
+	}
+	if aCost != bCost {
+		return aCost < bCost
+	}
+	return countsLexGreater(aCounts, bCounts)
+}
+
+// countsLexGreater prefers assigning units to lexicographically earlier model
+// names when cost and total VRAM are identical.
+func countsLexGreater(a, b []int64) bool {
+	for i := range a {
+		if a[i] != b[i] {
+			return a[i] > b[i]
+		}
+	}
+	return false
+}
+
+func grantsFromCounts(m *machineState, counts []int64) []AcceleratorGrant {
+	var grants []AcceleratorGrant
+	for i, cnt := range counts {
+		if cnt <= 0 {
+			continue
+		}
+		model := m.accelOrder[i]
 		grants = append(grants, AcceleratorGrant{
 			Model:   model,
-			Count:   assigned[model],
+			Count:   cnt,
 			VRAMMiB: m.accels[model].vramMiB,
 		})
 	}
-	return grants, true
+	return grants
 }
 
 func estimateMachineCost(m *machineState, cpuMilli, memMiB int64, grants []AcceleratorGrant, durationSec int64) (int64, error) {

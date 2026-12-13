@@ -123,6 +123,35 @@ func TestValidateInventory_NegativeCases(t *testing.T) {
 			wantErr: ErrInvalidInventory,
 		},
 		{
+			name: "padded owner budget key",
+			inv: Inventory{
+				OwnerBudgets: map[string]int64{"alice ": 1},
+				Machines:     []Machine{{ID: "m1", CPUMilli: 1000}},
+			},
+			wantErr: ErrInvalidInventory,
+		},
+		{
+			name: "leading-space owner budget key",
+			inv: Inventory{
+				OwnerBudgets: map[string]int64{" alice": 1},
+				Machines:     []Machine{{ID: "m1", CPUMilli: 1000}},
+			},
+			wantErr: ErrInvalidInventory,
+		},
+		{
+			name: "padded accelerator cost key",
+			inv: Inventory{
+				Machines: []Machine{{
+					ID:       "m1",
+					CPUMilli: 1000,
+					Cost: CostModel{
+						AccelPerUnitPerSec: map[string]int64{"nvidia-l4 ": 10},
+					},
+				}},
+			},
+			wantErr: ErrInvalidInventory,
+		},
+		{
 			name: "invalid default packing",
 			inv: Inventory{
 				DefaultPacking: PackingPolicy("random"),
@@ -255,6 +284,16 @@ func TestRequestValidationAndOverflow(t *testing.T) {
 			req:     ReserveRequest{RequestID: "r9", Owner: "a", CPUMilli: 1000, TTL: 200 * 365 * 24 * time.Hour},
 			wantErr: ErrOverflow,
 		},
+		{
+			name:    "padded allowed_machines id",
+			req:     ReserveRequest{RequestID: "r10", Owner: "a", CPUMilli: 1000, DurationSeconds: 10, AllowedMachines: []string{"big-cost "}},
+			wantErr: ErrInvalidRequest,
+		},
+		{
+			name:    "padded excluded_machines id",
+			req:     ReserveRequest{RequestID: "r11", Owner: "a", CPUMilli: 1000, DurationSeconds: 10, ExcludedMachines: []string{" big-cost"}},
+			wantErr: ErrInvalidRequest,
+		},
 	}
 
 	for _, tc := range tests {
@@ -353,6 +392,154 @@ func TestConstraintsAndDeterministicPacking(t *testing.T) {
 	}
 	if res4.MachineID != "node-c" {
 		t.Fatalf("least_allocated chose %q, want node-c", res4.MachineID)
+	}
+}
+
+func TestWildcardAcceleratorFeasibleAlternatives(t *testing.T) {
+	clock := NewManualClock(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	inv := Inventory{
+		Machines: []Machine{
+			{
+				ID:        "host-1",
+				CPUMilli:  8000,
+				MemoryMiB: 32768,
+				Accelerators: []Accelerator{
+					{Model: "A", Count: 2, VRAMMiB: 16000},
+					{Model: "B", Count: 1, VRAMMiB: 32000},
+				},
+				Cost: CostModel{
+					AccelPerUnitPerSec: map[string]int64{
+						"A": 10,
+						"B": 1,
+					},
+				},
+			},
+		},
+	}
+
+	sched, err := NewScheduler(inv, WithClock(clock))
+	if err != nil {
+		t.Fatalf("NewScheduler: %v", err)
+	}
+
+	// LowestCost for 1 wildcard, 1s, max_budget=2 must choose B (cost 1) instead of A (cost 10).
+	planLow, err := sched.Plan(ReserveRequest{
+		RequestID:       "low-cost-wildcard",
+		Owner:           "alice",
+		DurationSeconds: 1,
+		MaxBudget:       2,
+		Packing:         PackingLowestCost,
+		Accelerators:    []AcceleratorRequirement{{Count: 1}},
+	})
+	if err != nil {
+		t.Fatalf("lowest_cost wildcard with max_budget=2 failed: %v", err)
+	}
+	if len(planLow.Accelerators) != 1 || planLow.Accelerators[0].Model != "B" || planLow.Cost != 1 {
+		t.Fatalf("lowest_cost wildcard got grants=%+v cost=%d, want B cost=1", planLow.Accelerators, planLow.Cost)
+	}
+
+	// Even without max_budget, PackingLowestCost ranks feasible grants by cost (B beats A).
+	planLowNoCap, err := sched.Plan(ReserveRequest{
+		RequestID:       "low-cost-nocap",
+		Owner:           "alice",
+		DurationSeconds: 1,
+		Packing:         PackingLowestCost,
+		Accelerators:    []AcceleratorRequirement{{Count: 1}},
+	})
+	if err != nil {
+		t.Fatalf("lowest_cost wildcard without cap failed: %v", err)
+	}
+	if len(planLowNoCap.Accelerators) != 1 || planLowNoCap.Accelerators[0].Model != "B" || planLowNoCap.Cost != 1 {
+		t.Fatalf("lowest_cost nocap got grants=%+v cost=%d, want B cost=1", planLowNoCap.Accelerators, planLowNoCap.Cost)
+	}
+
+	// Under PackingBestFit with max_budget=2, A exceeds budget so B must still be selected instead of denying.
+	planBestBudget, err := sched.Plan(ReserveRequest{
+		RequestID:       "best-fit-budget-fallback",
+		Owner:           "alice",
+		DurationSeconds: 1,
+		MaxBudget:       2,
+		Packing:         PackingBestFit,
+		Accelerators:    []AcceleratorRequirement{{Count: 1}},
+	})
+	if err != nil {
+		t.Fatalf("best_fit wildcard with max_budget=2 failed: %v", err)
+	}
+	if len(planBestBudget.Accelerators) != 1 || planBestBudget.Accelerators[0].Model != "B" || planBestBudget.Cost != 1 {
+		t.Fatalf("best_fit budget fallback got grants=%+v cost=%d, want B cost=1", planBestBudget.Accelerators, planBestBudget.Cost)
+	}
+
+	// Under PackingBestFit with sufficient budget, tightest VRAM A (16000) is still preferred over B (32000).
+	planBestUnbounded, err := sched.Plan(ReserveRequest{
+		RequestID:       "best-fit-tight-vram",
+		Owner:           "alice",
+		DurationSeconds: 1,
+		Packing:         PackingBestFit,
+		Accelerators:    []AcceleratorRequirement{{Count: 1}},
+	})
+	if err != nil {
+		t.Fatalf("best_fit unbounded failed: %v", err)
+	}
+	if len(planBestUnbounded.Accelerators) != 1 || planBestUnbounded.Accelerators[0].Model != "A" {
+		t.Fatalf("best_fit unbounded got grants=%+v, want A", planBestUnbounded.Accelerators)
+	}
+
+	// Multi-wildcard feasibility: [(1, 16000), (2, 8000)] must succeed via B (1) + A (2).
+	resCombo, err := sched.Reserve(ReserveRequest{
+		RequestID:       "multi-wildcard-combo",
+		Owner:           "alice",
+		DurationSeconds: 1,
+		Accelerators: []AcceleratorRequirement{
+			{Count: 1, MinVRAMMiB: 16000},
+			{Count: 2, MinVRAMMiB: 8000},
+		},
+	})
+	if err != nil {
+		t.Fatalf("multi-wildcard [(1,16000),(2,8000)] failed: %v", err)
+	}
+	if len(resCombo.Accelerators) != 2 ||
+		resCombo.Accelerators[0].Model != "A" || resCombo.Accelerators[0].Count != 2 ||
+		resCombo.Accelerators[1].Model != "B" || resCombo.Accelerators[1].Count != 1 {
+		t.Fatalf("multi-wildcard grants = %+v, want A:2 and B:1", resCombo.Accelerators)
+	}
+	if resCombo.Cost != 21 {
+		t.Fatalf("multi-wildcard cost = %d, want 21", resCombo.Cost)
+	}
+
+	// Deeper backtracking across 3 pools where greedy VRAM order fails:
+	// P1 (2x16G), P2 (2x32G), P3 (1x64G) with [(1,16000), (2,32000), (2,8000)] -> P3:1, P2:2, P1:2.
+	inv3 := Inventory{
+		Machines: []Machine{{
+			ID: "host-3",
+			Accelerators: []Accelerator{
+				{Model: "P1", Count: 2, VRAMMiB: 16000},
+				{Model: "P2", Count: 2, VRAMMiB: 32000},
+				{Model: "P3", Count: 1, VRAMMiB: 64000},
+			},
+		}},
+	}
+	sched3, err := NewScheduler(inv3, WithClock(clock))
+	if err != nil {
+		t.Fatalf("NewScheduler(inv3): %v", err)
+	}
+	res3, err := sched3.Reserve(ReserveRequest{
+		RequestID:       "deep-backtrack",
+		Owner:           "alice",
+		DurationSeconds: 5,
+		Accelerators: []AcceleratorRequirement{
+			{Count: 1, MinVRAMMiB: 16000},
+			{Count: 2, MinVRAMMiB: 32000},
+			{Count: 2, MinVRAMMiB: 8000},
+		},
+	})
+	if err != nil {
+		t.Fatalf("deep backtracking failed: %v", err)
+	}
+	if len(res3.Accelerators) != 3 ||
+		res3.Accelerators[0].Model != "P1" || res3.Accelerators[0].Count != 2 ||
+		res3.Accelerators[1].Model != "P2" || res3.Accelerators[1].Count != 2 ||
+		res3.Accelerators[2].Model != "P3" || res3.Accelerators[2].Count != 1 {
+		t.Fatalf("deep backtracking grants = %+v, want P1:2 P2:2 P3:1", res3.Accelerators)
 	}
 }
 

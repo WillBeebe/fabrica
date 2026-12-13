@@ -139,4 +139,26 @@ func TestTraceAndJSONLoadValidation_Negative(t *testing.T) {
 	if _, err := LoadTraceJSON(strings.NewReader(overflowAt)); !errors.Is(err, ErrOverflow) {
 		t.Fatalf("overflow at_sec err = %v, want ErrOverflow", err)
 	}
+
+	// Empty reserve request object rejected by ValidateTrace independently of runtime contention.
+	emptyReserveReq := `{"events":[{"at_sec":0,"action":"reserve","request":{}}]}`
+	if _, err := LoadTraceJSON(strings.NewReader(emptyReserveReq)); !errors.Is(err, ErrInvalidRequest) {
+		t.Fatalf("empty reserve request err = %v, want ErrInvalidRequest", err)
+	}
+
+	// Contradictory release specifying both reservation_id and request_id rejected.
+	bothIDsRelease := `{"events":[
+		{"at_sec":0,"action":"reserve","request":{"request_id":"r1","owner":"alice","cpu_milli":1000,"duration_seconds":10}},
+		{"at_sec":1,"action":"reserve","request":{"request_id":"r2","owner":"bob","cpu_milli":1000,"duration_seconds":10}},
+		{"at_sec":2,"action":"release","reservation_id":"res-000001","request_id":"r2"}
+	]}`
+	if _, err := LoadTraceJSON(strings.NewReader(bothIDsRelease)); !errors.Is(err, ErrInvalidRequest) {
+		t.Fatalf("contradictory release err = %v, want ErrInvalidRequest", err)
+	}
+
+	// Padded release identifier rejected.
+	paddedRelease := `{"events":[{"at_sec":0,"action":"release","request_id":"r1 "}]}`
+	if _, err := LoadTraceJSON(strings.NewReader(paddedRelease)); !errors.Is(err, ErrInvalidRequest) {
+		t.Fatalf("padded release err = %v, want ErrInvalidRequest", err)
+	}
 }
