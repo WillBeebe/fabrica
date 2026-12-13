@@ -133,4 +133,6 @@ Planned future milestones (none implemented in this standalone v0 module):
 
 ## Ecosystem
 
-Run `go run ./cmd/fabrica demo` to print a local example report for [Legatus](https://github.com/WillBeebe/legatus). See the [ecosystem plan](https://github.com/WillBeebe/legatus/blob/main/docs/roadmap.md) for the next integration milestones.
+Run `go run ./cmd/fabrica demo` to print an example report for [Legatus](https://github.com/WillBeebe/legatus).
+
+The [Nexum ecosystem roadmap](https://github.com/WillBeebe/nexum/blob/main/docs/ECOSYSTEM_ROADMAP.md) covers signed agreements, encrypted calls with [Comlink](https://github.com/WillBeebe/comlink-client), and coordinated work with [Nectere](https://github.com/WillBeebe/nectere).
