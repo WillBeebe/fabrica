@@ -1,0 +1,10 @@
+github.com/WillBeebe/fabrica v0.0.0-20261213220523-634aada07f80 h1:JeVx7GLVt0jHSxKD5Y4Xf/mOfWxfVD5Zxnlak7nDH+M=
+github.com/WillBeebe/fabrica v0.0.0-20261213220523-634aada07f80/go.mod h1:JKr+G17zHJnKh/2QgMzLgXZzB5+HQron/HIQHDCv1lY=
+github.com/WillBeebe/nexum/v3 v3.3.0 h1:Y5wOiYQX7M7verlEHnrIWcoveQpMVxbyXRwimFTS8OI=
+github.com/WillBeebe/nexum/v3 v3.3.0/go.mod h1:WBF1+VwuOPjmHy+Og6cBJx82S794AGS9+gN+9pARu5E=
+github.com/WillBeebe/pactum v0.0.0-20261213220523-05fb0e462670 h1:mI2BpSu8p5AA68nhiQZbreimkTe3qX+DBo/g6CqA2dg=
+github.com/WillBeebe/pactum v0.0.0-20261213220523-05fb0e462670/go.mod h1:BbiDMfQqFkze5Fw6WEQUXL2qXjb6q797Bfw8S0uuYWc=
+github.com/WillBeebe/speculum v0.0.0-20261213220600-e4cc3eb2921b h1:TjPFWE0AjBc4oMWJ0KEP5FiCBYQpcPQeGyWASPXb0+0=
+github.com/WillBeebe/speculum v0.0.0-20261213220600-e4cc3eb2921b/go.mod h1:V2aJmBTNeZBXK6hK8SG0GX17lxFQ7coA0Ts0mC28pUc=
+golang.org/x/sys v0.47.0 h1:o7XGOvZQCADBQQ4Y7VNq2dRWQR7JmOUW8Kxx4ZsNgWs=
+golang.org/x/sys v0.47.0/go.mod h1:4GL1E5IUh+htKOUEOaiffhrAeqysfVGipDYzABqnCmw=

@@ -69,6 +69,14 @@ go vet ./...
 | `1` | Validation failure, unschedulable `pack`, `--strict` denial/conflict, or I/O error |
 | `2` | CLI usage error or invalid flag |
 
+## Exchange a build slot
+
+The [two-host example](examples/exchange/README.md) uses Pactum to sign a
+bounded request in each direction. Each provider reserves a cooperative slot,
+builds the same pinned Go source and releases capacity. Speculum verifies both
+release receipts and compares the actual files. This separate module runs
+over an existing SSH connection between trusted machines.
+
 ## Library Usage
 
 ```go
@@ -118,7 +126,7 @@ This milestone is intentionally scoped to an offline, in-memory cooperative sche
 
 ## Integration Roadmap (Nexum / Comlink / Nectere)
 
-Planned future milestones (none implemented in this standalone v0 module):
+The standalone scheduler and the two-host example leave these integration steps open.
 
 1. **Nexum (`github.com/WillBeebe/nexum/v3`):**
    - Bind `fabrica` reservations to signed Nexum `TaskLease` lifecycles so compute leases automatically track task lease generations, renewals, and revocation.
