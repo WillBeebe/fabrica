@@ -13,11 +13,14 @@ import (
 	"time"
 )
 
+const maxExplicitDeviceIDs = 1024
+
 type accelState struct {
-	model   string
-	vramMiB int64
-	total   int64
-	used    int64
+	model       string
+	vramMiB     int64
+	total       int64
+	used        int64
+	usedDevices map[int64]struct{}
 }
 
 type machineState struct {
@@ -45,26 +48,29 @@ type requestRecord struct {
 // a fixed local machine inventory. All exported methods are safe for concurrent
 // use by multiple goroutines.
 type Scheduler struct {
-	mu             sync.Mutex
-	clock          Clock
-	defaultPacking PackingPolicy
-	totalBudget    int64
-	totalSpent     int64
-	ownerBudgets   map[string]int64
-	ownerSpent     map[string]int64
-	machineOrder   []string
-	machines       map[string]*machineState
-	nextSeq        uint64
-	byID           map[string]*Reservation
-	active         map[string]*Reservation
-	byRequestID    map[string]requestRecord
+	mu                sync.Mutex
+	clock             Clock
+	defaultPacking    PackingPolicy
+	totalBudget       int64
+	totalSpent        int64
+	ownerBudgets      map[string]int64
+	ownerSpent        map[string]int64
+	machineOrder      []string
+	machines          map[string]*machineState
+	nextSeq           uint64
+	maxRequestHistory int
+	byID              map[string]*Reservation
+	active            map[string]*Reservation
+	byRequestID       map[string]requestRecord
+	requestOrder      []string
 }
 
 // Option configures a Scheduler constructed by NewScheduler.
 type Option func(*schedulerConfig)
 
 type schedulerConfig struct {
-	clock Clock
+	clock             Clock
+	maxRequestHistory int
 }
 
 // WithClock configures the Clock used for reservation timestamps and expiry.
@@ -72,6 +78,17 @@ func WithClock(clock Clock) Option {
 	return func(cfg *schedulerConfig) {
 		if clock != nil {
 			cfg.clock = clock
+		}
+	}
+}
+
+// WithMaxRequestHistory bounds retained terminal request-ID fingerprint records
+// used for post-completion conflict detection. Active reservations are never
+// evicted. A non-positive limit keeps full history (default).
+func WithMaxRequestHistory(limit int) Option {
+	return func(cfg *schedulerConfig) {
+		if limit > 0 {
+			cfg.maxRequestHistory = limit
 		}
 	}
 }
@@ -109,52 +126,11 @@ func ValidateInventory(inv Inventory) error {
 		}
 		seenMachines[m.ID] = struct{}{}
 
-		if m.CPUMilli < 0 {
-			return fmt.Errorf("%w: machine %q has negative cpu_milli", ErrInvalidInventory, m.ID)
-		}
-		if m.MemoryMiB < 0 {
-			return fmt.Errorf("%w: machine %q has negative memory_mib", ErrInvalidInventory, m.ID)
-		}
-		if m.Cost.BasePerSec < 0 || m.Cost.CPUCorePerSec < 0 || m.Cost.MemoryGiBPerSec < 0 {
-			return fmt.Errorf("%w: machine %q has negative cost rate", ErrInvalidInventory, m.ID)
-		}
-		for model, rate := range m.Cost.AccelPerUnitPerSec {
-			if strings.TrimSpace(model) == "" || model != strings.TrimSpace(model) {
-				return fmt.Errorf("%w: machine %q has empty or padded accelerator cost key %q", ErrInvalidInventory, m.ID, model)
-			}
-			if rate < 0 {
-				return fmt.Errorf("%w: machine %q has negative accelerator cost rate for %q", ErrInvalidInventory, m.ID, model)
-			}
+		machineAccel, err := validateMachine(m)
+		if err != nil {
+			return err
 		}
 
-		seenModels := make(map[string]struct{}, len(m.Accelerators))
-		var machineAccel int64
-		for j, a := range m.Accelerators {
-			if strings.TrimSpace(a.Model) == "" || a.Model != strings.TrimSpace(a.Model) {
-				return fmt.Errorf("%w: machine %q accelerator[%d] has empty or padded model", ErrInvalidInventory, m.ID, j)
-			}
-			if _, dup := seenModels[a.Model]; dup {
-				return fmt.Errorf("%w: machine %q has duplicate accelerator model %q", ErrInvalidInventory, m.ID, a.Model)
-			}
-			seenModels[a.Model] = struct{}{}
-			if a.Count <= 0 {
-				return fmt.Errorf("%w: machine %q accelerator %q count must be positive", ErrInvalidInventory, m.ID, a.Model)
-			}
-			if a.VRAMMiB < 0 {
-				return fmt.Errorf("%w: machine %q accelerator %q vram_mib must be non-negative", ErrInvalidInventory, m.ID, a.Model)
-			}
-			var err error
-			machineAccel, err = checkedAddInt64(machineAccel, a.Count)
-			if err != nil {
-				return fmt.Errorf("%w: machine %q accelerator count sum overflows", err, m.ID)
-			}
-		}
-
-		if m.CPUMilli == 0 && m.MemoryMiB == 0 && machineAccel == 0 {
-			return fmt.Errorf("%w: machine %q must advertise positive CPU, memory, or accelerator capacity", ErrInvalidInventory, m.ID)
-		}
-
-		var err error
 		clusterCPU, err = checkedAddInt64(clusterCPU, m.CPUMilli)
 		if err != nil {
 			return fmt.Errorf("%w: cluster total cpu_milli overflows", err)
@@ -171,6 +147,57 @@ func ValidateInventory(inv Inventory) error {
 	return nil
 }
 
+func validateMachine(m Machine) (int64, error) {
+	if strings.TrimSpace(m.ID) == "" || m.ID != strings.TrimSpace(m.ID) {
+		return 0, fmt.Errorf("%w: machine has empty or padded id %q", ErrInvalidInventory, m.ID)
+	}
+	if m.CPUMilli < 0 {
+		return 0, fmt.Errorf("%w: machine %q has negative cpu_milli", ErrInvalidInventory, m.ID)
+	}
+	if m.MemoryMiB < 0 {
+		return 0, fmt.Errorf("%w: machine %q has negative memory_mib", ErrInvalidInventory, m.ID)
+	}
+	if m.Cost.BasePerSec < 0 || m.Cost.CPUCorePerSec < 0 || m.Cost.MemoryGiBPerSec < 0 {
+		return 0, fmt.Errorf("%w: machine %q has negative cost rate", ErrInvalidInventory, m.ID)
+	}
+	for model, rate := range m.Cost.AccelPerUnitPerSec {
+		if strings.TrimSpace(model) == "" || model != strings.TrimSpace(model) {
+			return 0, fmt.Errorf("%w: machine %q has empty or padded accelerator cost key %q", ErrInvalidInventory, m.ID, model)
+		}
+		if rate < 0 {
+			return 0, fmt.Errorf("%w: machine %q has negative accelerator cost rate for %q", ErrInvalidInventory, m.ID, model)
+		}
+	}
+
+	seenModels := make(map[string]struct{}, len(m.Accelerators))
+	var machineAccel int64
+	for j, a := range m.Accelerators {
+		if strings.TrimSpace(a.Model) == "" || a.Model != strings.TrimSpace(a.Model) {
+			return 0, fmt.Errorf("%w: machine %q accelerator[%d] has empty or padded model", ErrInvalidInventory, m.ID, j)
+		}
+		if _, dup := seenModels[a.Model]; dup {
+			return 0, fmt.Errorf("%w: machine %q has duplicate accelerator model %q", ErrInvalidInventory, m.ID, a.Model)
+		}
+		seenModels[a.Model] = struct{}{}
+		if a.Count <= 0 {
+			return 0, fmt.Errorf("%w: machine %q accelerator %q count must be positive", ErrInvalidInventory, m.ID, a.Model)
+		}
+		if a.VRAMMiB < 0 {
+			return 0, fmt.Errorf("%w: machine %q accelerator %q vram_mib must be non-negative", ErrInvalidInventory, m.ID, a.Model)
+		}
+		var err error
+		machineAccel, err = checkedAddInt64(machineAccel, a.Count)
+		if err != nil {
+			return 0, fmt.Errorf("%w: machine %q accelerator count sum overflows", err, m.ID)
+		}
+	}
+
+	if m.CPUMilli == 0 && m.MemoryMiB == 0 && machineAccel == 0 {
+		return 0, fmt.Errorf("%w: machine %q must advertise positive CPU, memory, or accelerator capacity", ErrInvalidInventory, m.ID)
+	}
+	return machineAccel, nil
+}
+
 // NewScheduler constructs a new Scheduler from inv.
 func NewScheduler(inv Inventory, opts ...Option) (*Scheduler, error) {
 	if err := ValidateInventory(inv); err != nil {
@@ -184,16 +211,17 @@ func NewScheduler(inv Inventory, opts ...Option) (*Scheduler, error) {
 	}
 
 	s := &Scheduler{
-		clock:          cfg.clock,
-		defaultPacking: inv.DefaultPacking.normalized(),
-		totalBudget:    inv.TotalBudget,
-		ownerBudgets:   make(map[string]int64, len(inv.OwnerBudgets)),
-		ownerSpent:     make(map[string]int64, len(inv.OwnerBudgets)),
-		machineOrder:   make([]string, 0, len(inv.Machines)),
-		machines:       make(map[string]*machineState, len(inv.Machines)),
-		byID:           make(map[string]*Reservation),
-		active:         make(map[string]*Reservation),
-		byRequestID:    make(map[string]requestRecord),
+		clock:             cfg.clock,
+		defaultPacking:    inv.DefaultPacking.normalized(),
+		totalBudget:       inv.TotalBudget,
+		ownerBudgets:      make(map[string]int64, len(inv.OwnerBudgets)),
+		ownerSpent:        make(map[string]int64, len(inv.OwnerBudgets)),
+		machineOrder:      make([]string, 0, len(inv.Machines)),
+		machines:          make(map[string]*machineState, len(inv.Machines)),
+		maxRequestHistory: cfg.maxRequestHistory,
+		byID:              make(map[string]*Reservation),
+		active:            make(map[string]*Reservation),
+		byRequestID:       make(map[string]requestRecord),
 	}
 	maps.Copy(s.ownerBudgets, inv.OwnerBudgets)
 
@@ -245,6 +273,8 @@ type normalizedRequest struct {
 	exactAccels     []AcceleratorRequirement
 	wildcardAccels  []AcceleratorRequirement
 	totalAccelUnits int64
+	priority        int64
+	preemptible     bool
 	fingerprint     string
 }
 
@@ -398,6 +428,8 @@ func normalizeRequestWithDefault(req ReserveRequest, defaultPacking PackingPolic
 		exactAccels:     exactAccels,
 		wildcardAccels:  wildcardAccels,
 		totalAccelUnits: totalAccel,
+		priority:        req.Priority,
+		preemptible:     req.Preemptible,
 	}
 	nr.fingerprint = fingerprintRequest(nr)
 	return nr, nil
@@ -421,6 +453,7 @@ func fingerprintRequest(nr normalizedRequest) string {
 	for _, a := range nr.wildcardAccels {
 		fmt.Fprintf(h, "  *:%d:%d\n", a.Count, a.MinVRAMMiB)
 	}
+	fmt.Fprintf(h, "priority=%d\npreemptible=%t\n", nr.priority, nr.preemptible)
 	return hex.EncodeToString(h.Sum(nil))
 }
 
@@ -471,7 +504,10 @@ func (s *Scheduler) Reserve(req ReserveRequest) (Reservation, error) {
 
 	now := s.clock.Now().UTC()
 	s.expireLocked(now)
+	return s.reserveLocked(nr, now, "", nil)
+}
 
+func (s *Scheduler) reserveLocked(nr normalizedRequest, now time.Time, groupID string, extraExcluded map[string]struct{}) (Reservation, error) {
 	// Check idempotency / conflict before checking expiry overflow or capacity.
 	if rec, exists := s.byRequestID[nr.requestID]; exists {
 		if rec.fingerprint != nr.fingerprint {
@@ -487,7 +523,7 @@ func (s *Scheduler) Reserve(req ReserveRequest) (Reservation, error) {
 		return Reservation{}, fmt.Errorf("%w: reservation expiry timestamp overflows", err)
 	}
 
-	best, err := s.selectCandidateLocked(nr)
+	best, err := s.selectCandidateLocked(nr, extraExcluded)
 	if err != nil {
 		return Reservation{}, err
 	}
@@ -518,8 +554,10 @@ func (s *Scheduler) Reserve(req ReserveRequest) (Reservation, error) {
 	m.cpuUsed = newCPUUsed
 	m.memUsed = newMemUsed
 	m.accelUsedUnits = newAccelTotalUsed
-	for _, g := range best.grants {
+	for i := range best.grants {
+		g := &best.grants[i]
 		as := m.accels[g.Model]
+		g.DeviceIDs = assignDeviceIDsLocked(as, g.Count)
 		as.used += g.Count
 	}
 	m.activeCount++
@@ -531,6 +569,8 @@ func (s *Scheduler) Reserve(req ReserveRequest) (Reservation, error) {
 	res := &Reservation{
 		ID:              resID,
 		RequestID:       nr.requestID,
+		FenceToken:      s.nextSeq,
+		GroupID:         groupID,
 		Owner:           nr.owner,
 		MachineID:       m.id,
 		CPUMilli:        nr.cpuMilli,
@@ -539,6 +579,9 @@ func (s *Scheduler) Reserve(req ReserveRequest) (Reservation, error) {
 		CreatedAt:       now,
 		ExpiresAt:       expiresAt,
 		DurationSeconds: nr.billableSec,
+		MaxBudget:       nr.maxBudget,
+		Priority:        nr.priority,
+		Preemptible:     nr.preemptible,
 		Cost:            best.cost,
 		FinalCost:       best.cost,
 		Packing:         nr.packing,
@@ -550,6 +593,8 @@ func (s *Scheduler) Reserve(req ReserveRequest) (Reservation, error) {
 		fingerprint:   nr.fingerprint,
 		reservationID: resID,
 	}
+	s.requestOrder = append(s.requestOrder, nr.requestID)
+	s.trimRequestHistoryLocked()
 
 	return cloneReservation(res), nil
 }
@@ -574,7 +619,7 @@ func (s *Scheduler) Plan(req ReserveRequest) (Reservation, error) {
 		return Reservation{}, fmt.Errorf("%w: reservation expiry timestamp overflows", err)
 	}
 
-	best, err := s.selectCandidateLocked(nr)
+	best, err := s.selectCandidateLocked(nr, nil)
 	if err != nil {
 		return Reservation{}, err
 	}
@@ -604,7 +649,7 @@ type scoredCandidate struct {
 	residualPPM uint64
 }
 
-func (s *Scheduler) selectCandidateLocked(nr normalizedRequest) (scoredCandidate, error) {
+func (s *Scheduler) selectCandidateLocked(nr normalizedRequest, extraExcluded map[string]struct{}) (scoredCandidate, error) {
 	var (
 		matchedStatic     int
 		sawBudgetExceeded bool
@@ -613,6 +658,9 @@ func (s *Scheduler) selectCandidateLocked(nr normalizedRequest) (scoredCandidate
 	)
 
 	for _, id := range s.machineOrder {
+		if _, skip := extraExcluded[id]; skip {
+			continue
+		}
 		m := s.machines[id]
 		if !matchesStaticConstraints(m, nr) {
 			continue
@@ -1280,26 +1328,14 @@ func (s *Scheduler) releaseLocked(reservationID string) (Reservation, error) {
 		return Reservation{}, fmt.Errorf("%w: %q", ErrAlreadyReleased, reservationID)
 	case StatusExpired:
 		return Reservation{}, fmt.Errorf("%w: %q", ErrAlreadyExpired, reservationID)
+	case StatusPreempted:
+		return Reservation{}, fmt.Errorf("%w: %q", ErrAlreadyPreempted, reservationID)
 	}
 
 	m := s.machines[res.MachineID]
 	s.reclaimCapacityLocked(m, res)
 
-	var usedSec int64
-	if elapsed := now.Sub(res.CreatedAt); elapsed > 0 {
-		sec, err := ceilSeconds(elapsed)
-		if err != nil || sec > res.DurationSeconds {
-			usedSec = res.DurationSeconds
-		} else {
-			usedSec = sec
-		}
-	}
-
-	actualCost, err := estimateMachineCost(m, res.CPUMilli, res.MemoryMiB, res.Accelerators, usedSec)
-	if err != nil || actualCost > res.Cost {
-		actualCost = res.Cost
-	}
-	refund := res.Cost - actualCost
+	actualCost, refund := usedCostAndRefund(m, res, now)
 
 	s.ownerSpent[res.Owner] -= refund
 	s.totalSpent -= refund
@@ -1310,6 +1346,7 @@ func (s *Scheduler) releaseLocked(reservationID string) (Reservation, error) {
 	res.FinalCost = actualCost
 	res.Refunded = refund
 	delete(s.active, res.ID)
+	s.trimRequestHistoryLocked()
 
 	return cloneReservation(res), nil
 }
@@ -1347,6 +1384,7 @@ func (s *Scheduler) expireLocked(now time.Time) []Reservation {
 		delete(s.active, id)
 		out = append(out, cloneReservation(res))
 	}
+	s.trimRequestHistoryLocked()
 	return out
 }
 
@@ -1354,7 +1392,11 @@ func (s *Scheduler) reclaimCapacityLocked(m *machineState, res *Reservation) {
 	m.cpuUsed -= res.CPUMilli
 	m.memUsed -= res.MemoryMiB
 	for _, g := range res.Accelerators {
-		m.accels[g.Model].used -= g.Count
+		as := m.accels[g.Model]
+		as.used -= g.Count
+		for _, devID := range g.DeviceIDs {
+			delete(as.usedDevices, devID)
+		}
 		m.accelUsedUnits -= g.Count
 	}
 	m.activeCount--
@@ -1507,11 +1549,21 @@ func cloneInt64Map(in map[string]int64) map[string]int64 {
 func cloneReservation(r *Reservation) Reservation {
 	cp := *r
 	if len(r.Accelerators) > 0 {
-		cp.Accelerators = slices.Clone(r.Accelerators)
+		cp.Accelerators = make([]AcceleratorGrant, len(r.Accelerators))
+		for i, g := range r.Accelerators {
+			cp.Accelerators[i] = g
+			if len(g.DeviceIDs) > 0 {
+				cp.Accelerators[i].DeviceIDs = slices.Clone(g.DeviceIDs)
+			}
+		}
 	}
 	if r.ReleasedAt != nil {
 		t := *r.ReleasedAt
 		cp.ReleasedAt = &t
+	}
+	if r.PreemptedAt != nil {
+		t := *r.PreemptedAt
+		cp.PreemptedAt = &t
 	}
 	return cp
 }

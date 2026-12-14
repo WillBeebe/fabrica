@@ -115,14 +115,12 @@ func main() {
 
 ## Current Limitations
 
-This milestone is intentionally scoped to an offline, in-memory cooperative scheduling kernel and trace simulator:
+The core `github.com/WillBeebe/fabrica` module stays dependency-free and adds `Store` (advisory `flock` + atomic write-rename `fabrica/state/v1` persistence with strict restore validation), monotonic `FenceToken` checks (`CheckCurrent`, `ExtendFenced`, `ReleaseFenced`), deterministic accelerator `DeviceIDs` assignment, `Extend`, `ReserveWithPreemption`, atomic `ReserveGroup` gang scheduling, dynamic `UpsertMachine`/`RemoveMachine`/`SetCordoned`, and optional `WithMaxRequestHistory`. Remaining core boundaries:
 
-- **In-memory state only:** Reservations, request-ID history, and budget ledgers are not persisted to disk; restarting a process starts with fresh state.
-- **Unbounded request-ID history:** To preserve conflict detection after expiry/release, `byRequestID` retains seen request fingerprints in memory for the lifetime of the `Scheduler` instance. Long-running daemons will need bounded retention/compaction windows.
-- **No process execution or OS enforcement:** `fabrica` does not launch jobs, set cgroups/rlimits, or isolate GPU devices (`CUDA_VISIBLE_DEVICES`); enforcement is purely cooperative.
-- **Single-host placement per reservation:** Each `ReserveRequest` is placed atomically on one machine; multi-machine gang scheduling, preemption, and lease renewal/extension (`Extend`) are not yet implemented.
-- **Static inventory:** Machines and budgets are fixed at `NewScheduler` construction time; dynamic node registration, heartbeats, and live hardware probing are out of scope for v0.
-- **Whole-second billing granularity:** Reservation costs and early-release refunds round up to whole seconds using integer credit arithmetic.
+- **Unix-only file locking in `Store`:** Cross-process `Store` locking uses `flock` on Unix platforms and returns `ErrPersistenceUnsupported` elsewhere.
+- **No process execution or OS enforcement:** Core `fabrica` does not launch jobs or configure cgroups/rlimits/device nodes; Nectere applies cgroup v2, `LimitNOFILE`, and `CUDA_VISIBLE_DEVICES` mapping from granted reservations.
+- **Same-host preemption and whole-second billing:** `ReserveWithPreemption` evicts strictly lower-priority `Preemptible` leases on the candidate host only; reservation costs and refunds round up to whole seconds.
+- **Unpinned bulk device IDs:** Explicit `DeviceIDs` are assigned only for grants up to 1,024 units when all active allocations on the pool are indexed.
 
 ## Integration Roadmap (Nexum / Comlink / Nectere)
 

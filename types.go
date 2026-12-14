@@ -8,16 +8,21 @@ import (
 
 // Sentinel errors returned by Scheduler and validation operations.
 var (
-	ErrInvalidInventory     = errors.New("fabrica: invalid inventory")
-	ErrInvalidRequest       = errors.New("fabrica: invalid reservation request")
-	ErrRequestConflict      = errors.New("fabrica: request ID reused with conflicting parameters")
-	ErrNoMatchingMachine    = errors.New("fabrica: no machine matches constraints")
-	ErrInsufficientCapacity = errors.New("fabrica: insufficient compute capacity")
-	ErrBudgetExceeded       = errors.New("fabrica: budget exceeded")
-	ErrOverflow             = errors.New("fabrica: integer or timestamp overflow")
-	ErrNotFound             = errors.New("fabrica: reservation not found")
-	ErrAlreadyReleased      = errors.New("fabrica: reservation already released")
-	ErrAlreadyExpired       = errors.New("fabrica: reservation already expired")
+	ErrInvalidInventory       = errors.New("fabrica: invalid inventory")
+	ErrInvalidRequest         = errors.New("fabrica: invalid reservation request")
+	ErrRequestConflict        = errors.New("fabrica: request ID reused with conflicting parameters")
+	ErrNoMatchingMachine      = errors.New("fabrica: no machine matches constraints")
+	ErrInsufficientCapacity   = errors.New("fabrica: insufficient compute capacity")
+	ErrBudgetExceeded         = errors.New("fabrica: budget exceeded")
+	ErrOverflow               = errors.New("fabrica: integer or timestamp overflow")
+	ErrNotFound               = errors.New("fabrica: reservation not found")
+	ErrAlreadyReleased        = errors.New("fabrica: reservation already released")
+	ErrAlreadyExpired         = errors.New("fabrica: reservation already expired")
+	ErrAlreadyPreempted       = errors.New("fabrica: reservation already preempted")
+	ErrFenced                 = errors.New("fabrica: stale reservation fence token")
+	ErrCorruptState           = errors.New("fabrica: corrupt or incompatible persisted state")
+	ErrMachineBusy            = errors.New("fabrica: machine has active reservations")
+	ErrPersistenceUnsupported = errors.New("fabrica: file locking unsupported on this platform")
 )
 
 // PackingPolicy determines how eligible machines are ranked deterministically.
@@ -57,9 +62,10 @@ func (p PackingPolicy) normalized() PackingPolicy {
 type ReservationStatus string
 
 const (
-	StatusActive   ReservationStatus = "active"
-	StatusReleased ReservationStatus = "released"
-	StatusExpired  ReservationStatus = "expired"
+	StatusActive    ReservationStatus = "active"
+	StatusReleased  ReservationStatus = "released"
+	StatusExpired   ReservationStatus = "expired"
+	StatusPreempted ReservationStatus = "preempted"
 )
 
 // Accelerator describes a homogeneous pool of discrete accelerators on a machine.
@@ -111,9 +117,10 @@ type AcceleratorRequirement struct {
 
 // AcceleratorGrant records concrete accelerator units assigned to a reservation.
 type AcceleratorGrant struct {
-	Model   string `json:"model"`
-	Count   int64  `json:"count"`
-	VRAMMiB int64  `json:"vram_mib,omitempty"`
+	Model     string  `json:"model"`
+	Count     int64   `json:"count"`
+	VRAMMiB   int64   `json:"vram_mib,omitempty"`
+	DeviceIDs []int64 `json:"device_ids,omitempty"`
 }
 
 // ReserveRequest specifies a time-bounded compute reservation request.
@@ -131,12 +138,22 @@ type ReserveRequest struct {
 	ForbiddenLabels  map[string]string        `json:"forbidden_labels,omitempty"`
 	AllowedMachines  []string                 `json:"allowed_machines,omitempty"`
 	ExcludedMachines []string                 `json:"excluded_machines,omitempty"`
+	Priority         int64                    `json:"priority,omitempty"`
+	Preemptible      bool                     `json:"preemptible,omitempty"`
+}
+
+// GroupOptions configures all-or-nothing gang reservations in ReserveGroup.
+type GroupOptions struct {
+	// DistinctMachines requires each member of the gang to land on a different machine.
+	DistinctMachines bool `json:"distinct_machines,omitempty"`
 }
 
 // Reservation represents a granted (or previously granted) time-bounded lease.
 type Reservation struct {
 	ID              string             `json:"id"`
 	RequestID       string             `json:"request_id"`
+	FenceToken      uint64             `json:"fence_token,omitempty"`
+	GroupID         string             `json:"group_id,omitempty"`
 	Owner           string             `json:"owner"`
 	MachineID       string             `json:"machine_id"`
 	CPUMilli        int64              `json:"cpu_milli"`
@@ -145,7 +162,12 @@ type Reservation struct {
 	CreatedAt       time.Time          `json:"created_at"`
 	ExpiresAt       time.Time          `json:"expires_at"`
 	ReleasedAt      *time.Time         `json:"released_at,omitempty"`
+	PreemptedAt     *time.Time         `json:"preempted_at,omitempty"`
+	PreemptedBy     string             `json:"preempted_by,omitempty"`
 	DurationSeconds int64              `json:"duration_seconds"`
+	MaxBudget       int64              `json:"max_budget,omitempty"`
+	Priority        int64              `json:"priority,omitempty"`
+	Preemptible     bool               `json:"preemptible,omitempty"`
 	Cost            int64              `json:"cost"`
 	FinalCost       int64              `json:"final_cost"`
 	Refunded        int64              `json:"refunded,omitempty"`

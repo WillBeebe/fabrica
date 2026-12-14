@@ -16,9 +16,12 @@ type TraceAction string
 
 const (
 	ActionReserve  TraceAction = "reserve"
+	ActionExtend   TraceAction = "extend"
 	ActionRelease  TraceAction = "release"
 	ActionExpire   TraceAction = "expire"
 	ActionSnapshot TraceAction = "snapshot"
+	ActionCordon   TraceAction = "cordon"
+	ActionUncordon TraceAction = "uncordon"
 )
 
 // Trace represents a time-ordered sequence of scheduler events for deterministic
@@ -39,6 +42,8 @@ type TraceEvent struct {
 	Request       *ReserveRequest `json:"request,omitempty"`
 	ReservationID string          `json:"reservation_id,omitempty"`
 	RequestID     string          `json:"request_id,omitempty"`
+	ExtendSeconds int64           `json:"extend_seconds,omitempty"`
+	MachineID     string          `json:"machine_id,omitempty"`
 }
 
 // TraceEventResult records the deterministic outcome of a single TraceEvent.
@@ -207,6 +212,19 @@ func ValidateTrace(tr Trace) error {
 			if err := ValidateReserveRequest(*ev.Request); err != nil {
 				return fmt.Errorf("event[%d] invalid reserve request: %w", i, err)
 			}
+		case ActionExtend:
+			hasResID := ev.ReservationID != ""
+			hasReqID := ev.RequestID != ""
+			if hasResID == hasReqID {
+				return fmt.Errorf("%w: event[%d] extend must specify exactly one of reservation_id or request_id", ErrInvalidRequest, i)
+			}
+			if _, err := durationFromSeconds(ev.ExtendSeconds); err != nil {
+				return fmt.Errorf("%w: event[%d] extend_seconds must be positive", err, i)
+			}
+		case ActionCordon, ActionUncordon:
+			if strings.TrimSpace(ev.MachineID) == "" || ev.MachineID != strings.TrimSpace(ev.MachineID) {
+				return fmt.Errorf("%w: event[%d] %s requires valid machine_id", ErrInvalidRequest, i, ev.Action)
+			}
 		case ActionRelease:
 			hasResID := ev.ReservationID != ""
 			hasReqID := ev.RequestID != ""
@@ -317,6 +335,36 @@ func RunTrace(inv Inventory, tr Trace) (*TraceResult, error) {
 				}
 			}
 
+		case ActionExtend:
+			extra, dErr := durationFromSeconds(ev.ExtendSeconds)
+			var extended Reservation
+			if dErr == nil {
+				if ev.ReservationID != "" {
+					extended, dErr = sched.Extend(ev.ReservationID, extra)
+				} else {
+					extended, dErr = sched.ExtendByRequestID(ev.RequestID, extra)
+				}
+			}
+			if dErr != nil {
+				evRes.Outcome = "denied"
+				evRes.ErrorCode = ErrorCode(dErr)
+				evRes.Error = dErr.Error()
+				res.Metrics.Denied++
+			} else {
+				evRes.Outcome = "extended"
+				evRes.Reservation = &extended
+			}
+
+		case ActionCordon, ActionUncordon:
+			if cErr := sched.SetCordoned(ev.MachineID, ev.Action == ActionCordon); cErr != nil {
+				evRes.Outcome = "denied"
+				evRes.ErrorCode = ErrorCode(cErr)
+				evRes.Error = cErr.Error()
+				res.Metrics.Denied++
+			} else {
+				evRes.Outcome = string(ev.Action)
+			}
+
 		case ActionRelease:
 			var released Reservation
 			var rerr error
@@ -415,6 +463,16 @@ func ErrorCode(err error) string {
 		return "already_released"
 	case errors.Is(err, ErrAlreadyExpired):
 		return "already_expired"
+	case errors.Is(err, ErrAlreadyPreempted):
+		return "already_preempted"
+	case errors.Is(err, ErrFenced):
+		return "fenced"
+	case errors.Is(err, ErrCorruptState):
+		return "corrupt_state"
+	case errors.Is(err, ErrMachineBusy):
+		return "machine_busy"
+	case errors.Is(err, ErrPersistenceUnsupported):
+		return "persistence_unsupported"
 	default:
 		return "error"
 	}
