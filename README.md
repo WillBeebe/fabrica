@@ -135,7 +135,7 @@ The standalone scheduler and the two-host example leave these integration steps 
    - Coordinate cross-host lease expiry and fencing tokens so network partitions cannot cause double-booked accelerators.
 3. **Nectere (Multi-Agent Swarm Runtime & Legatus):**
    - Expose `fabrica` as a resource admission gate before `nex_worker_spawn` allocates heavy local inference or test workloads.
-   - Feed `fabrica` `agent-report/v1` JSON reports directly into `legatus` dashboards alongside sibling ecosystem tools (`probatio`, `speculum`, `vestigium`, `arbiter`).
+   - Feed `fabrica` `agent-report/v1` JSON reports directly into `legatus` dashboards alongside sibling ecosystem tools (`probatio`, `speculum`, `vestigium`, `testis`).
 
 ## Ecosystem
 
