@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#111318" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f8f9fc" media="(prefers-color-scheme: light)">
+<title>Fabrica — Reserve compute you can give back</title>
+<meta name="description" content="Reserve CPU, memory and accelerators for a bounded time, check the budget and return the capacity when work ends.">
+<link rel="canonical" href="https://fabrica.fyi/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://fabrica.fyi/">
+<meta property="og:title" content="Fabrica — Reserve compute you can give back">
+<meta property="og:description" content="Reserve CPU, memory and accelerators for a bounded time, check the budget and return the capacity when work ends.">
+<meta property="og:image" content="https://fabrica.fyi/favicon.png">
+<meta name="twitter:card" content="summary">
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<link rel="icon" type="image/png" href="./favicon.png" sizes="128x128">
+<link rel="icon" href="./favicon.ico" sizes="any">
+<link rel="stylesheet" href="./style.css">
+<script src="./site.js" defer></script>
+</head>
+<body>
+<div class="site" data-page="lead" data-name="Fabrica" data-default="receipt" style="--accent-l:#8f5206;--accent-d:#f2b866;--second-l:#0a7362;--second-d:#59d7b3">
+<a href="#main" class="skip">Skip to content</a>
+<header><div class="wrap top">
+<a class="brand" href="#reservation" aria-label="Fabrica home">
+<svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36" fill="none" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round"><path class="mk-a" d="M18 3.5 30.5 10.8v14.4L18 32.5 5.5 25.2V10.8Z"/><path class="mk-b" d="M13 13h10v10H13z"/></svg>fabrica</a>
+<nav class="primary" aria-label="Fabrica">
+  <a href="#reservation">Reservation</a><a href="#inspector">Inspector</a><a href="#guide">Guide</a>
+</nav>
+<nav class="network" aria-label="Ecosystem"><a href="https://catena.fyi/" target="_blank" rel="noopener">Catena ↗</a><a href="https://nexum.fyi/" target="_blank" rel="noopener">Nexum ↗</a><a href="https://comlink.fyi/" target="_blank" rel="noopener">Comlink ↗</a><a href="https://nectere.fyi/" target="_blank" rel="noopener">Nectere ↗</a><a href="https://github.com/WillBeebe/fabrica" target="_blank" rel="noopener">GitHub ↗</a></nav>
+<a class="action" data-brief href="./agents.md"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="7" y="7" width="11" height="11" rx="2"/><path d="M4 13H3a1 1 0 0 1-1-1V4a2 2 0 0 1 2-2h8a1 1 0 0 1 1 1v1"/></svg>Copy setup brief</a>
+</div></header>
+<div class="wrap shell">
+<div role="status" class="copy-status"></div>
+<textarea id="agent-instructions" class="brief-field" hidden readonly aria-label="Setup brief"># Try Fabrica locally
+
+Reserve CPU, memory and accelerators for a bounded time, check the budget and return the capacity when work ends.
+
+- Source: https://github.com/WillBeebe/fabrica
+- Website: https://fabrica.fyi/
+- Collection: https://catena.fyi (Catena, infrastructure for verifiable multi-agent cooperation)
+
+## Get Fabrica
+
+Use Git and Go 1.26 or newer. Fabrica uses only the standard library and runs offline.
+
+```sh
+git clone https://github.com/WillBeebe/fabrica.git
+cd fabrica
+```
+
+## Run the demo
+
+Run the offline demo. It prints one `agent-report/v1` object on standard output.
+
+```sh
+go run ./cmd/fabrica demo
+```
+
+## Replay a trace
+
+Replay the example inventory and request trace, with competing jobs and expiry reuse. Add `--strict` to exit 1 on any denial or conflict.
+
+```sh
+go run ./cmd/fabrica simulate \
+  --inventory ./examples/inventory.json \
+  --trace ./examples/trace.json
+```
+
+## Limits
+
+Fabrica models scheduling decisions in process. It never launches a process, makes a network call or changes host resource controls. Investigate any command error before adapting the examples.
+</textarea>
+<noscript><p>Read the walkthrough below or <a href="./agents.md">open the setup brief</a>. The interactive checks need JavaScript.</p></noscript>
+<main id="main" tabindex="-1">
+<section class="view" id="reservation" aria-label="Reservation">
+  <div class="eyebrow lead">Go library &amp; CLI &nbsp; / &nbsp; v0.1.0</div>
+  <h1 tabindex="-1">Lend a build slot.<br>Get it back when the work ends.</h1>
+  <p class="deck">Fabrica reserves compute for a bounded time, checks the budget and returns the capacity when work ends. Follow one build slot between two machines, from signed terms to a verified release.</p>
+  <div class="panel">
+    <div class="bar between">
+      <span><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" aria-hidden="true"><path d="M5 6v8m2 0h3q5 0 5-5V6"/><circle cx="5" cy="4" r="2"/><circle cx="15" cy="4" r="2"/><circle cx="5" cy="16" r="2"/></svg>Exchange a build slot</span>
+      <span class="sub">Go example <span class="path">/ exchange</span></span>
+    </div>
+    <div class="map" data-active="receipt">
+      <svg class="lines" viewBox="0 0 1000 320" preserveAspectRatio="none" fill="none" stroke="currentColor" aria-hidden="true">
+<g class="branch c-accent" data-branch="reserve">
+<path d="M 0 160 C 156 120 185 98 378 58 M 622 58 C 815 18 844 200 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 124 185 94 378 58 M 622 58 C 815 22 844 196 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 128 185 90 378 58 M 622 58 C 815 26 844 192 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 132 185 86 378 58 M 622 58 C 815 30 844 188 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 136 185 82 378 58 M 622 58 C 815 34 844 184 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 140 185 78 378 58 M 622 58 C 815 38 844 180 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 144 185 74 378 58 M 622 58 C 815 42 844 176 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 148 185 70 378 58 M 622 58 C 815 46 844 172 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 152 185 66 378 58 M 622 58 C 815 50 844 168 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 156 185 62 378 58 M 622 58 C 815 54 844 164 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 160 185 58 378 58 M 622 58 C 815 58 844 160 1000 160" stroke-opacity=".82"/>
+<path d="M 0 160 C 156 164 185 54 378 58 M 622 58 C 815 62 844 156 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 168 185 50 378 58 M 622 58 C 815 66 844 152 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 172 185 46 378 58 M 622 58 C 815 70 844 148 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 176 185 42 378 58 M 622 58 C 815 74 844 144 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 180 185 38 378 58 M 622 58 C 815 78 844 140 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 184 185 34 378 58 M 622 58 C 815 82 844 136 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 188 185 30 378 58 M 622 58 C 815 86 844 132 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 192 185 26 378 58 M 622 58 C 815 90 844 128 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 196 185 22 378 58 M 622 58 C 815 94 844 124 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 200 185 18 378 58 M 622 58 C 815 98 844 120 1000 160" stroke-opacity=".28"/>
+</g>
+<g class="branch c-mint" data-branch="build">
+<path d="M 0 160 C 156 120 185 200 378 160 M 622 160 C 815 120 844 200 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 124 185 196 378 160 M 622 160 C 815 124 844 196 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 128 185 192 378 160 M 622 160 C 815 128 844 192 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 132 185 188 378 160 M 622 160 C 815 132 844 188 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 136 185 184 378 160 M 622 160 C 815 136 844 184 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 140 185 180 378 160 M 622 160 C 815 140 844 180 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 144 185 176 378 160 M 622 160 C 815 144 844 176 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 148 185 172 378 160 M 622 160 C 815 148 844 172 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 152 185 168 378 160 M 622 160 C 815 152 844 168 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 156 185 164 378 160 M 622 160 C 815 156 844 164 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 160 185 160 378 160 M 622 160 C 815 160 844 160 1000 160" stroke-opacity=".82"/>
+<path d="M 0 160 C 156 164 185 156 378 160 M 622 160 C 815 164 844 156 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 168 185 152 378 160 M 622 160 C 815 168 844 152 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 172 185 148 378 160 M 622 160 C 815 172 844 148 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 176 185 144 378 160 M 622 160 C 815 176 844 144 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 180 185 140 378 160 M 622 160 C 815 180 844 140 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 184 185 136 378 160 M 622 160 C 815 184 844 136 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 188 185 132 378 160 M 622 160 C 815 188 844 132 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 192 185 128 378 160 M 622 160 C 815 192 844 128 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 196 185 124 378 160 M 622 160 C 815 196 844 124 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 200 185 120 378 160 M 622 160 C 815 200 844 120 1000 160" stroke-opacity=".28"/>
+</g>
+<g class="branch c-second" data-branch="release">
+<path d="M 0 160 C 156 120 185 302 378 262 M 622 262 C 815 222 844 200 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 124 185 298 378 262 M 622 262 C 815 226 844 196 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 128 185 294 378 262 M 622 262 C 815 230 844 192 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 132 185 290 378 262 M 622 262 C 815 234 844 188 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 136 185 286 378 262 M 622 262 C 815 238 844 184 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 140 185 282 378 262 M 622 262 C 815 242 844 180 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 144 185 278 378 262 M 622 262 C 815 246 844 176 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 148 185 274 378 262 M 622 262 C 815 250 844 172 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 152 185 270 378 262 M 622 262 C 815 254 844 168 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 156 185 266 378 262 M 622 262 C 815 258 844 164 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 160 185 262 378 262 M 622 262 C 815 262 844 160 1000 160" stroke-opacity=".82"/>
+<path d="M 0 160 C 156 164 185 258 378 262 M 622 262 C 815 266 844 156 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 168 185 254 378 262 M 622 262 C 815 270 844 152 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 172 185 250 378 262 M 622 262 C 815 274 844 148 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 176 185 246 378 262 M 622 262 C 815 278 844 144 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 180 185 242 378 262 M 622 262 C 815 282 844 140 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 184 185 238 378 262 M 622 262 C 815 286 844 136 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 188 185 234 378 262 M 622 262 C 815 290 844 132 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 192 185 230 378 262 M 622 262 C 815 294 844 128 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 196 185 226 378 262 M 622 262 C 815 298 844 124 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 200 185 222 378 262 M 622 262 C 815 302 844 120 1000 160" stroke-opacity=".28"/>
+</g>
+</svg>
+      <a href="#reservation/terms" class="hub start t-accent" data-node="terms">
+        <span class="emblem"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M8 3h11l6 6v20H8zM19 3v6h6M12 16h9M12 21h9"/></svg></span>
+        <span class="name">Signed terms<small>Approved</small></span></a>
+      <div class="checks"><a href="#reservation/reserve" data-node="reserve" class="t-ok"><svg class="badge" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>Reserve slot<small>Granted</small></span></a><a href="#reservation/build" data-node="build" class="t-ok"><svg class="badge" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>Build<small>Offline</small></span></a><a href="#reservation/release" data-node="release" class="t-ok"><svg class="badge" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>Release<small>Capacity returned</small></span></a></div>
+      <a href="#reservation/receipt" class="hub end t-ok" data-node="receipt">
+        <span class="emblem"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="m16 2 12 5v8q0 10-12 15Q4 25 4 15V7Z"/><path d="m11 15.5 4 4 6.5-8" stroke-width="2.3"/></svg></span>
+        <span class="name">Receipt<small>Verified</small></span></a>
+    </div>
+    <div class="outcome between"><div role="status"><p data-caption="terms"><strong>Both sides approve one bounded job.</strong> Pactum intersects a 180-second ceiling with a 120-second ceiling and a zero-dollar budget.</p><p data-caption="reserve"><strong>One local slot, no overcommit.</strong> The provider checks both approvals, the source files and the remaining time, then reserves its one slot.</p><p data-caption="build"><strong>The build runs inside the lease.</strong> Go builds the pinned source offline, one build task at a time. The binary is data and is never executed.</p><p data-caption="release"><strong>The scheduler releases on return.</strong> Release frees the slot, including after a build error. The receipt records capacity before, during and after.</p><p data-caption="receipt" class="is-default"><strong>The requester replays the accounting.</strong> Both sides check the bytes, replay the accounting at the recorded times and compare the two builds.</p></div>
+      <a class="more inspect-link" href="#inspector/receipt">Inspect evidence →</a>
+    </div>
+  </div>
+  <div class="foot between"><a href="https://github.com/WillBeebe/fabrica/tree/main/examples/exchange" target="_blank" rel="noopener">View the two-host example ↗</a><a href="#guide">Run it locally →</a></div>
+  <div class="features"><div><h3>Deterministic placement</h3><p><code>best_fit</code>, <code>least_allocated</code> and <code>lowest_cost</code> break ties by cost and machine ID with exact integer scoring. The same trace packs the same way every time.</p></div><div><h3>Leases that end on time</h3><p>Every reservation is time-bounded. Expiry frees capacity at once. Early release refunds unused whole seconds.</p></div><div><h3>A scheduler, never an executor</h3><p>Fabrica never launches a process, makes a network call or changes host resource controls. Nectere applies the limits from a granted reservation.</p></div></div>
+</section>
+
+<section class="view" id="inspector" aria-label="Inspector">
+  <h1 tabindex="-1">Inspect the reservation.</h1>
+  <p class="deck">See what each side signed and what the scheduler kept. Change a byte in the job size to see why a retry with different parameters is a conflict.</p>
+  <div class="panel">
+    <div class="bar between"><span class="eyebrow">Exchange a build slot</span><span class="sub">Example records · v0.1.0</span></div>
+    <div class="split">
+      <nav class="timeline interactive" aria-label="Evidence records"><a href="#inspector/terms" data-step="terms"><i></i><span>Signed terms<small>Approved</small></span></a><a href="#inspector/reserve" data-step="reserve"><i></i><span>Reserve slot<small>Granted</small></span></a><a href="#inspector/build" data-step="build"><i></i><span>Build<small>Offline</small></span></a><a href="#inspector/release" data-step="release"><i></i><span>Release<small>Capacity returned</small></span></a><a href="#inspector/receipt" data-step="receipt"><i></i><span>Receipt<small>Verified</small></span></a></nav>
+      <div class="reading">
+        <div aria-live="polite">
+        <article data-record="terms" class="t-accent">
+          <div class="between"><span class="eyebrow">Record 01 / 05</span>
+            <span class="status">Approved</span></div>
+          <h2>Both sides approve one bounded job</h2><p>Each requester sends a random ID and a time. Both peers derive the same fixed job. Pactum intersects the requester’s 180-second ceiling with the provider’s 120-second ceiling and a zero-dollar budget. Both approve the proposal before anything is reserved.</p>
+          <dl><dt>Go API</dt><dd>pactum.Negotiate · BindApprovals</dd><dt>Ceilings</dt><dd>180 s requester · 120 s provider · $0</dd></dl>
+          
+        </article>
+        <article data-record="reserve" class="t-ok">
+          <div class="between"><span class="eyebrow">Record 02 / 05</span>
+            <span class="status">Granted</span></div>
+          <h2>One local slot, no overcommit</h2><p>The provider verifies both approvals, the source files and the remaining time before reserving its one local slot. During the lease it checks that a competing placement would fail. Retrying the same request ID returns the original reservation instead of allocating twice.</p>
+          <dl><dt>Go API</dt><dd>Scheduler.Reserve</dd><dt>Competing placement</dt><dd>Fails during the lease</dd></dl>
+          
+          <div class="artifact" data-size="36" data-digest="3c5936473abc1285c4d527489bcc24a25a15dceb40406c48c72be8ee52a20160">
+            <label for="bytes-fabrica-reserve">Output · job size</label>
+            <textarea id="bytes-fabrica-reserve" rows="2" spellcheck="false" maxlength="2048">{&quot;cpu_milli&quot;:1000,&quot;memory_mib&quot;:1024}</textarea>
+            <div class="hash">SHA-256 · 36 bytes <code>3c5936473abc1285c4d527489bcc24a25a15dceb40406c48c72be8ee52a20160</code></div>
+            <div class="check actions interactive">
+              <button class="small" type="button" data-check>Check bytes</button>
+              <button class="plain" type="button" data-reset>Reset</button>
+              <span role="status"></span>
+            </div>
+          </div>
+        </article>
+        <article data-record="build" class="t-ok">
+          <div class="between"><span class="eyebrow">Record 03 / 05</span>
+            <span class="status">Offline</span></div>
+          <h2>The build runs inside the lease</h2><p>Go builds offline with one build task at a time, one execution thread per process and a soft memory target. A failed or expired job stops the exchange without certifying success. The delivered binaries are data and are never executed.</p>
+          <dl><dt>Runs</dt><dd>go build · offline</dd><dt>Reserved</dt><dd>1,000 millicores · 1,024 MiB</dd></dl>
+          
+        </article>
+        <article data-record="release" class="t-ok">
+          <div class="between"><span class="eyebrow">Record 04 / 05</span>
+            <span class="status">Capacity returned</span></div>
+          <h2>The scheduler releases on return</h2><p>The scheduler releases on return, including build errors. Speculum signs the release against the exact agreement file. The receipt binds the agreement, the artifact digest, the lease and the capacity before, during and after.</p>
+          <dl><dt>Go API</dt><dd>Scheduler.Release</dd><dt>Receipt binds</dt><dd>Agreement · artifact · lease · capacity</dd></dl>
+          
+        </article>
+        <article data-record="receipt" class="t-ok">
+          <div class="between"><span class="eyebrow">Record 05 / 05</span>
+            <span class="status">Verified</span></div>
+          <h2>The requester replays the accounting</h2><p>The requester checks the bytes and replays the accounting at the recorded times. Then the roles swap and the second machine requests its own build. Both peers compare the two Linux/amd64 binaries against pinned keys.</p>
+          <dl><dt>Command</dt><dd>exchange verify</dd><dt>Rounds</dt><dd>2 · one in each direction</dd></dl>
+          
+        </article></div>
+        <p class="hint byte-help">Your browser checks the size and SHA-256 digest of the example bytes locally. Run the Go example to verify approvals and receipts.</p>
+        <div class="between actions interactive"><a class="see-node" href="#reservation">← View in reservation</a><a class="more next" href="#inspector/build">Next record →</a></div>
+      </div>
+    </div>
+  </div>
+  <div class="notes"><details><summary>Where does the compute exchange run?</summary><p>In Nectere. After two hosts pair, each harness talks to its own Nectere daemon over <code>compute.sock</code>. The daemons exchange signed compute jobs over an answered Comlink call.</p><p>Fabrica keeps each host’s inventory, admission and budget. Pactum signs the reservation terms. Speculum and Vestigium carry the evidence, and Portus moves outputs larger than 12 KiB.</p><a href="https://github.com/WillBeebe/nectere/tree/main/cmd/nectere-compute" target="_blank" rel="noopener">Signed compute reservations in Nectere ↗</a></details><details><summary>What happens when a grant reply is lost?</summary><p>Nectere’s restart test drops the grant response after commit and reopens the database. The requester resumes with its original job file. The slot stays occupied until release, the signed result survives both restarts and the worker starts exactly once.</p><div class="commands"><pre><code>go test -race ./cmd/nectere-compute -run TestResumeAcrossProviderRestarts</code></pre><button class="small interactive" type="button" data-copy>Copy</button></div></details><details><summary>What does the demo print?</summary><p>Run <code>go run ./cmd/fabrica demo</code>. It prints one <code>agent-report/v1</code> JSON object with a status of <code>ok</code>, <code>attention</code> or <code>error</code>. Legatus can render it beside reports from the other tools.</p></details><details><summary>What does Fabrica leave to the host?</summary><p>Fabrica models decisions in process. It does not launch jobs or configure cgroups, limits or device nodes. Cross-process locking uses <code>flock</code> on Unix. Costs and refunds round up to whole seconds, and preemption only evicts lower-priority leases on the candidate host.</p></details></div>
+</section>
+
+<section class="view" id="guide" aria-label="Guide">
+  <div class="opening">
+    <div>
+      <div class="eyebrow">Fabrica &nbsp; / &nbsp; Quick start</div>
+      <h1 tabindex="-1">Your first<br><em>reservation.</em></h1>
+      <p class="deck">Replay competing jobs on your machine. Watch a lease expire and its capacity get reused, then plan a placement of your own.</p>
+    </div>
+    <svg viewBox="0 0 512 320" aria-hidden="true" class="engraving" fill="none" stroke="currentColor" stroke-width="1">
+<g class="e-a">
+<polygon points="328.0,160.0 262.0,274.3 130.0,274.3 64.0,160.0 130.0,45.7 262.0,45.7"/>
+<polygon points="323.7,165.4 255.2,273.3 127.5,267.9 68.3,154.6 136.8,46.7 264.5,52.1"/>
+<polygon points="319.2,170.3 248.6,271.8 125.5,261.5 72.8,149.7 143.4,48.2 266.5,58.5"/>
+<polygon points="314.5,175.0 242.3,270.1 123.8,255.1 77.5,145.0 149.7,49.9 268.2,64.9"/>
+<polygon points="309.6,179.2 236.2,268.0 122.6,248.8 82.4,140.8 155.8,52.0 269.4,71.2"/>
+<polygon points="304.6,183.1 230.3,265.6 121.7,242.5 87.4,136.9 161.7,54.4 270.3,77.5"/>
+<polygon points="299.4,186.6 224.7,262.9 121.3,236.3 92.6,133.4 167.3,57.1 270.7,83.7"/>
+<polygon points="294.2,189.7 219.4,259.9 121.2,230.2 97.8,130.3 172.6,60.1 270.8,89.8"/>
+<polygon points="288.9,192.4 214.4,256.7 121.5,224.3 103.1,127.6 177.6,63.3 270.5,95.7"/>
+<polygon points="283.6,194.7 209.8,253.2 122.2,218.5 108.4,125.3 182.2,66.8 269.8,101.5"/>
+<polygon points="278.2,196.6 205.4,249.5 123.2,212.9 113.8,123.4 186.6,70.5 268.8,107.1"/>
+<polygon points="272.9,198.1 201.4,245.6 124.5,207.5 119.1,121.9 190.6,74.4 267.5,112.5"/>
+<polygon points="267.5,199.3 197.7,241.6 126.2,202.3 124.5,120.7 194.3,78.4 265.8,117.7"/>
+<polygon points="262.2,200.1 194.4,237.4 128.2,197.3 129.8,119.9 197.6,82.6 263.8,122.7"/>
+<polygon points="257.0,200.5 191.4,233.1 130.4,192.5 135.0,119.5 200.6,86.9 261.6,127.5"/>
+<polygon points="251.8,200.6 188.8,228.6 133.0,188.1 140.2,119.4 203.2,91.4 259.0,131.9"/>
+<polygon points="246.8,200.3 186.5,224.1 135.8,183.9 145.2,119.7 205.5,95.9 256.2,136.1"/>
+<polygon points="241.9,199.6 184.6,219.5 138.8,179.9 150.1,120.4 207.4,100.5 253.2,140.1"/>
+<polygon points="237.1,198.6 183.1,214.9 142.0,176.3 154.9,121.4 208.9,105.1 250.0,143.7"/>
+<polygon points="232.5,197.3 182.0,210.3 145.4,173.0 159.5,122.7 210.0,109.7 246.6,147.0"/>
+<polygon points="228.1,195.7 181.2,205.7 149.0,170.0 163.9,124.3 210.8,114.3 243.0,150.0"/>
+<polygon points="223.9,193.7 180.7,201.1 152.8,167.3 168.1,126.3 211.3,118.9 239.2,152.7"/>
+<polygon points="219.9,191.5 180.7,196.5 156.7,165.0 172.1,128.5 211.3,123.5 235.3,155.0"/>
+<polygon points="216.2,189.1 180.9,192.0 160.7,163.0 175.8,130.9 211.1,128.0 231.3,157.0"/>
+</g>
+<g class="e-b">
+<polygon points="448.0,160.0 382.0,274.3 250.0,274.3 184.0,160.0 250.0,45.7 382.0,45.7"/>
+<polygon points="443.7,154.6 384.5,267.9 256.8,273.3 188.3,165.4 247.5,52.1 375.2,46.7"/>
+<polygon points="439.2,149.7 386.5,261.5 263.4,271.8 192.8,170.3 245.5,58.5 368.6,48.2"/>
+<polygon points="434.5,145.0 388.2,255.1 269.7,270.1 197.5,175.0 243.8,64.9 362.3,49.9"/>
+<polygon points="429.6,140.8 389.4,248.8 275.8,268.0 202.4,179.2 242.6,71.2 356.2,52.0"/>
+<polygon points="424.6,136.9 390.3,242.5 281.7,265.6 207.4,183.1 241.7,77.5 350.3,54.4"/>
+<polygon points="419.4,133.4 390.7,236.3 287.3,262.9 212.6,186.6 241.3,83.7 344.7,57.1"/>
+<polygon points="414.2,130.3 390.8,230.2 292.6,259.9 217.8,189.7 241.2,89.8 339.4,60.1"/>
+<polygon points="408.9,127.6 390.5,224.3 297.6,256.7 223.1,192.4 241.5,95.7 334.4,63.3"/>
+<polygon points="403.6,125.3 389.8,218.5 302.2,253.2 228.4,194.7 242.2,101.5 329.8,66.8"/>
+<polygon points="398.2,123.4 388.8,212.9 306.6,249.5 233.8,196.6 243.2,107.1 325.4,70.5"/>
+<polygon points="392.9,121.9 387.5,207.5 310.6,245.6 239.1,198.1 244.5,112.5 321.4,74.4"/>
+<polygon points="387.5,120.7 385.8,202.3 314.3,241.6 244.5,199.3 246.2,117.7 317.7,78.4"/>
+<polygon points="382.2,119.9 383.8,197.3 317.6,237.4 249.8,200.1 248.2,122.7 314.4,82.6"/>
+<polygon points="377.0,119.5 381.6,192.5 320.6,233.1 255.0,200.5 250.4,127.5 311.4,86.9"/>
+<polygon points="371.8,119.4 379.0,188.1 323.2,228.6 260.2,200.6 253.0,131.9 308.8,91.4"/>
+<polygon points="366.8,119.7 376.2,183.9 325.5,224.1 265.2,200.3 255.8,136.1 306.5,95.9"/>
+<polygon points="361.9,120.4 373.2,179.9 327.4,219.5 270.1,199.6 258.8,140.1 304.6,100.5"/>
+<polygon points="357.1,121.4 370.0,176.3 328.9,214.9 274.9,198.6 262.0,143.7 303.1,105.1"/>
+<polygon points="352.5,122.7 366.6,173.0 330.0,210.3 279.5,197.3 265.4,147.0 302.0,109.7"/>
+<polygon points="348.1,124.3 363.0,170.0 330.8,205.7 283.9,195.7 269.0,150.0 301.2,114.3"/>
+<polygon points="343.9,126.3 359.2,167.3 331.3,201.1 288.1,193.7 272.8,152.7 300.7,118.9"/>
+<polygon points="339.9,128.5 355.3,165.0 331.3,196.5 292.1,191.5 276.7,155.0 300.7,123.5"/>
+<polygon points="336.2,130.9 351.3,163.0 331.1,192.0 295.8,189.1 280.7,157.0 300.9,128.0"/>
+</g>
+</svg>
+  </div>
+  <div class="folio between"><h2>Run it locally</h2><span class="eyebrow interactive folio-step">Step 01 of 03</span></div>
+  <nav class="chapters interactive" aria-label="Getting started"><a href="#guide/start"><i>01</i>Get Fabrica</a><a href="#guide/demo"><i>02</i>Run the demo</a><a href="#guide/trace"><i>03</i>Replay a trace</a></nav>
+  <div class="chapters-body"><article data-chapter="start"><p>Use Git and Go 1.26 or newer. Fabrica uses only the standard library and runs offline.</p><div class="commands"><pre><code>git clone https://github.com/WillBeebe/fabrica.git
+cd fabrica</code></pre><button class="small interactive" type="button" data-copy>Copy commands</button></div><a class="more interactive" href="#guide/demo">Run the demo →</a></article><article data-chapter="demo"><p>Run the offline demo. It prints one <code>agent-report/v1</code> object on standard output.</p><div class="commands"><pre><code>go run ./cmd/fabrica demo</code></pre><button class="small interactive" type="button" data-copy>Copy commands</button></div><a class="more interactive" href="#guide/trace">Replay a trace →</a></article><article data-chapter="trace"><p>Replay the example inventory and request trace, with competing jobs and expiry reuse. Add <code>--strict</code> to exit 1 on any denial or conflict.</p><div class="commands"><pre><code>go run ./cmd/fabrica simulate \
+  --inventory ./examples/inventory.json \
+  --trace ./examples/trace.json</code></pre><button class="small interactive" type="button" data-copy>Copy commands</button></div><a class="more" href="#inspector/reserve">Inspect the reservation →</a></article></div>
+  <div class="foot between"><span>Go 1.26+ · standard library only</span><a href="https://github.com/WillBeebe/fabrica" target="_blank" rel="noopener">Read the README ↗</a></div>
+  <div class="notes"><details><summary>How do I reserve from Go?</summary><p>Create a scheduler from an inventory and call <code>Reserve</code>. A retry with the same request ID and the same parameters returns the original reservation with <code>replayed: true</code>.</p><div class="commands"><pre><code>sched, err := fabrica.NewScheduler(inv, fabrica.WithClock(clock))
+res, err := sched.Reserve(fabrica.ReserveRequest{
+    RequestID: &quot;req-1&quot;, Owner: &quot;job-alpha&quot;,
+    CPUMilli: 4000, MemoryMiB: 8192, DurationSeconds: 60,
+})</code></pre><button class="small interactive" type="button" data-copy>Copy</button></div></details><details><summary>Which packing policy should I use?</summary><p><code>best_fit</code> is the default. It packs onto the tightest-fitting host and keeps idle accelerators free for jobs that need them. <code>least_allocated</code> spreads work across hosts. <code>lowest_cost</code> picks the lowest estimated credit cost first.</p></details><details><summary>What do the exit codes mean?</summary><p>0 is success. 1 is a validation failure, an unschedulable <code>pack</code>, a strict denial or conflict, or an I/O error. 2 is a usage error.</p></details></div>
+</section>
+</main>
+<footer class="between"><nav class="network" aria-label="Resources"><a href="https://catena.fyi/" target="_blank" rel="noopener">Catena ↗</a><a href="https://nexum.fyi/" target="_blank" rel="noopener">Nexum ↗</a><a href="https://comlink.fyi/" target="_blank" rel="noopener">Comlink ↗</a><a href="https://nectere.fyi/" target="_blank" rel="noopener">Nectere ↗</a><a href="https://github.com/WillBeebe/fabrica" target="_blank" rel="noopener">GitHub ↗</a><a href="./agents.md">agents.md</a></nav><span>Experimental · v0.1.0</span></footer>
+</div>
+</div>
+</body>
+</html>

@@ -1,4 +1,22 @@
-# fabrica
+<p align="center">
+  <img src="site/logo.svg" width="72" height="72" alt="Fabrica" />
+</p>
+
+<h1 align="center">Fabrica</h1>
+
+<p align="center">
+  <strong>Lend a build slot. Get it back when the work ends.</strong><br />
+  Reserve CPU, memory and accelerators for a bounded time, check the budget and return the capacity when work ends.
+</p>
+
+<p align="center">
+  <a href="https://fabrica.fyi">Website</a> ·
+  <a href="site/agents.md">Agent Brief</a> ·
+  <a href="#working-commands">Commands</a> ·
+  <a href="examples/exchange">Exchange Example</a> ·
+  <a href="#current-limitations">Limits</a> ·
+  <a href="https://catena.fyi">Catena</a>
+</p>
 
 > **Status:** Experimental standalone first milestone (Go 1.26, standard library only).
 
@@ -142,3 +160,7 @@ The standalone scheduler and the two-host example leave these integration steps 
 Run `go run ./cmd/fabrica demo` to print an example report for [Legatus](https://github.com/WillBeebe/legatus).
 
 The [Nexum ecosystem roadmap](https://github.com/WillBeebe/nexum/blob/main/docs/ECOSYSTEM_ROADMAP.md) covers signed agreements, encrypted calls with [Comlink](https://github.com/WillBeebe/comlink-client), and coordinated work with [Nectere](https://github.com/WillBeebe/nectere).
+
+## Website
+
+The static site for [fabrica.fyi](https://fabrica.fyi) lives in [site/](site/) and has no dependencies. Check it with `python3 site/build.py --check`, or run `python3 site/build.py` and serve `site/dist`. To deploy, set the Vercel root directory to `site`.
