@@ -165,6 +165,8 @@ Run `go run ./cmd/fabrica demo` to print an example report for [Legatus](https:/
 
 The [Nexum ecosystem roadmap](https://github.com/WillBeebe/nexum/blob/main/docs/ECOSYSTEM_ROADMAP.md) covers signed agreements, encrypted calls with [Comlink](https://github.com/WillBeebe/comlink-client), and coordinated work with [Nectere](https://github.com/WillBeebe/nectere).
 
+The [Cogitamus research project](https://cogitamus.fyi/) tests whether a frozen listener can use four examples from two teachers to solve new problems. [Cogito](https://cogitamus.fyi/#cogito) is the individual model that chooses one question before selecting a patch.
+
 ## Website
 
 The static site for [fabrica.fyi](https://fabrica.fyi) lives in [site/](site/) and has no dependencies. Check it with `python3 site/build.py --check`, or run `python3 site/build.py` and serve `site/dist`. To deploy, set the Vercel root directory to `site`.

@@ -50,6 +50,7 @@ header{position:sticky;top:0;z-index:5;background:var(--raised);border-bottom:1p
 .small{padding:9px 13px}
 .between{justify-content:space-between}
 footer{margin-top:24px;border-top:1px solid var(--line);padding:22px 0 26px;flex-wrap:wrap}
+footer .network{flex-wrap:wrap}
 .view{padding-top:clamp(26px,4vw,56px)}
 .eyebrow,.sub,.status,small{font:500 12px/1.45 var(--mono)}
 .eyebrow{text-transform:uppercase;letter-spacing:.105em;font-weight:620;color:var(--accent)}

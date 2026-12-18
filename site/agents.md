@@ -5,6 +5,7 @@ Reserve CPU, memory and accelerators for a bounded time, check the budget and re
 - Source: https://github.com/WillBeebe/fabrica
 - Website: https://fabrica.fyi/
 - Collection: https://catena.fyi (Catena, infrastructure for verifiable multi-agent cooperation)
+- [Cogitamus research](https://cogitamus.fyi/) explores how two teachers can help a frozen listener solve new problems. [Cogito](https://cogitamus.fyi/#cogito) is the individual model that chooses what to ask.
 
 ## Get Fabrica
 

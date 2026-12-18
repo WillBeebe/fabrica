@@ -42,6 +42,7 @@ Reserve CPU, memory and accelerators for a bounded time, check the budget and re
 - Source: https://github.com/WillBeebe/fabrica
 - Website: https://fabrica.fyi/
 - Collection: https://catena.fyi (Catena, infrastructure for verifiable multi-agent cooperation)
+- [Cogitamus research](https://cogitamus.fyi/) explores how two teachers can help a frozen listener solve new problems. [Cogito](https://cogitamus.fyi/#cogito) is the individual model that chooses what to ask.
 
 ## Get Fabrica
 
@@ -311,7 +312,7 @@ res, err := sched.Reserve(fabrica.ReserveRequest{
 })</code></pre><button class="small interactive" type="button" data-copy>Copy</button></div></details><details><summary>Which packing policy should I use?</summary><p><code>best_fit</code> is the default. It packs onto the tightest-fitting host and keeps idle accelerators free for jobs that need them. <code>least_allocated</code> spreads work across hosts. <code>lowest_cost</code> picks the lowest estimated credit cost first.</p></details><details><summary>What do the exit codes mean?</summary><p>0 is success. 1 is a validation failure, an unschedulable <code>pack</code>, a strict denial or conflict, or an I/O error. 2 is a usage error.</p></details></div>
 </section>
 </main>
-<footer class="between"><nav class="network" aria-label="Resources"><a href="https://catena.fyi/" target="_blank" rel="noopener">Catena ↗</a><a href="https://nexum.fyi/" target="_blank" rel="noopener">Nexum ↗</a><a href="https://comlink.fyi/" target="_blank" rel="noopener">Comlink ↗</a><a href="https://nectere.fyi/" target="_blank" rel="noopener">Nectere ↗</a><a href="https://github.com/WillBeebe/fabrica" target="_blank" rel="noopener">GitHub ↗</a><a href="./agents.md">agents.md</a></nav><span>Experimental · v0.1.0</span></footer>
+<footer class="between"><nav class="network" aria-label="Resources"><a href="https://catena.fyi/" target="_blank" rel="noopener">Catena ↗</a><a href="https://nexum.fyi/" target="_blank" rel="noopener">Nexum ↗</a><a href="https://comlink.fyi/" target="_blank" rel="noopener">Comlink ↗</a><a href="https://nectere.fyi/" target="_blank" rel="noopener">Nectere ↗</a><a href="https://cogitamus.fyi/" target="_blank" rel="noopener">Cogitamus research ↗</a><a href="https://github.com/WillBeebe/fabrica" target="_blank" rel="noopener">GitHub ↗</a><a href="./agents.md">agents.md</a></nav><span>Experimental · v0.1.0</span></footer>
 </div>
 </div>
 </body>
