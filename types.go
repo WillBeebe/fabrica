@@ -89,6 +89,7 @@ type CostModel struct {
 
 // Machine models a single local compute host's static inventory and cost rates.
 type Machine struct {
+	Controls     *Controls         `json:"controls,omitempty"`
 	ID           string            `json:"id"`
 	Labels       map[string]string `json:"labels,omitempty"`
 	CPUMilli     int64             `json:"cpu_milli"`
@@ -125,6 +126,7 @@ type AcceleratorGrant struct {
 
 // ReserveRequest specifies a time-bounded compute reservation request.
 type ReserveRequest struct {
+	Grants           *Grants                  `json:"grants,omitempty"`
 	RequestID        string                   `json:"request_id"`
 	Owner            string                   `json:"owner"`
 	CPUMilli         int64                    `json:"cpu_milli,omitempty"`
@@ -150,6 +152,9 @@ type GroupOptions struct {
 
 // Reservation represents a granted (or previously granted) time-bounded lease.
 type Reservation struct {
+	ModelCalls      map[string]ModelCall `json:"model_calls,omitempty"`
+	charged         map[string]ModelUsage
+	Grants          *Grants            `json:"grants,omitempty"`
 	ID              string             `json:"id"`
 	RequestID       string             `json:"request_id"`
 	FenceToken      uint64             `json:"fence_token,omitempty"`
@@ -187,6 +192,7 @@ type AcceleratorStatus struct {
 
 // MachineStatus reports live capacity and utilization for one machine.
 type MachineStatus struct {
+	Controls           *Controls           `json:"controls,omitempty"`
 	ID                 string              `json:"id"`
 	Labels             map[string]string   `json:"labels,omitempty"`
 	Cordoned           bool                `json:"cordoned,omitempty"`

@@ -1,0 +1,18 @@
+{
+  "request_id": "bounded-build-1",
+  "owner": "builder",
+  "cpu_milli": 2000,
+  "memory_mib": 4096,
+  "duration_seconds": 300,
+  "grants": {
+    "models": [
+      {"model": "provider/model-v1", "max_tokens": 20000, "max_spend_micros": 250000},
+      {"model": "local/model-v2", "max_tokens": 30000}
+    ],
+    "workspace": [
+      {"kind": "repo", "path": "/workspace/project", "access": "read"},
+      {"kind": "file", "path": "/workspace/input.json", "access": "read"},
+      {"kind": "directory", "path": "/workspace/results/build", "access": "read_write"}
+    ]
+  }
+}

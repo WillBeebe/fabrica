@@ -297,6 +297,9 @@ func writeStateAtomic(path string, state State) error {
 		return err
 	}
 	data = append(data, '\n')
+	if len(data) > maxPersistedStateBytes {
+		return fmt.Errorf("%w: update would exceed %d-byte state limit", ErrOverflow, maxPersistedStateBytes)
+	}
 	dir := filepath.Dir(path)
 	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
 	if err != nil {

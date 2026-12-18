@@ -39,6 +39,10 @@
 - **Strict Overflow Checks:** Checked 64-bit/128-bit arithmetic guards cluster capacity sums, reservation resource accounting, credit cost calculations, budget totals, and lease expiration timestamps against silent wraparound.
 - **Legatus-Ready Reporting:** All CLI commands emit a single `agent-report/v1` JSON object on stdout with statuses `ok`, `attention`, or `error`.
 
+## Bound model calls and workspace access
+
+[Strict grants](strict-grants.md) let an operator cap tokens and USD spend per model and grant read-only or writable access to individual files, directories and repositories. The scheduler places strict requests only on hosts that advertise the necessary controls. Providers must enforce mounts and resource limits, and reserve each model call’s maximum cost before dispatch.
+
 ## Working Commands
 
 Run all commands from the `fabrica/` module directory:
