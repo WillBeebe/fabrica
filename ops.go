@@ -497,6 +497,7 @@ func (s *Scheduler) UpsertMachine(m Machine) error {
 	}
 
 	next := &machineState{
+		controls:        cloneControls(m.Controls),
 		id:              m.ID,
 		labels:          cloneStringMap(m.Labels),
 		cordoned:        m.Cordoned,
@@ -522,6 +523,11 @@ func (s *Scheduler) UpsertMachine(m Machine) error {
 	slices.Sort(next.accelOrder)
 
 	if cur, exists := s.machines[m.ID]; exists {
+		for _, r := range s.active {
+			if r.MachineID == m.ID && !controlsMatch(next.controls, r.Grants, r.CPUMilli, r.MemoryMiB) {
+				return fmt.Errorf("%w: cannot remove active grant controls on %q", ErrMachineBusy, m.ID)
+			}
+		}
 		if m.CPUMilli < cur.cpuUsed {
 			return fmt.Errorf("%w: machine %q cpu_milli %d below used %d", ErrMachineBusy, m.ID, m.CPUMilli, cur.cpuUsed)
 		}
@@ -622,6 +628,7 @@ func (s *Scheduler) inventoryLocked() Inventory {
 	for _, id := range s.machineOrder {
 		ms := s.machines[id]
 		m := Machine{
+			Controls:  cloneControls(ms.controls),
 			ID:        ms.id,
 			Labels:    cloneStringMap(ms.labels),
 			CPUMilli:  ms.cpuTotal,

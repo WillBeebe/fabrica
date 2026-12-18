@@ -156,8 +156,21 @@ func (s *Scheduler) restoreFromStateLocked(st State) error {
 		if !ok {
 			return fmt.Errorf("%w: reservation %q references unknown machine %q", ErrCorruptState, r.ID, r.MachineID)
 		}
+		g, err := NormalizeGrants(r.Grants)
+		if err != nil || (g != nil && r.FenceToken == 0) {
+			return fmt.Errorf("%w: reservation %q has invalid grants or fence", ErrCorruptState, r.ID)
+		}
+		r.Grants = g
+		for id, call := range r.ModelCalls {
+			if err := r.charge(id, call); err != nil {
+				return fmt.Errorf("%w: reservation %q model accounting: %v", ErrCorruptState, r.ID, err)
+			}
+		}
 		switch r.Status {
 		case StatusActive:
+			if !controlsMatch(m.controls, g, r.CPUMilli, r.MemoryMiB) {
+				return fmt.Errorf("%w: machine %q cannot enforce grants of %q", ErrCorruptState, m.id, r.ID)
+			}
 			newCPU, cErr := checkedAddInt64(m.cpuUsed, r.CPUMilli)
 			if cErr != nil || newCPU > m.cpuTotal {
 				return fmt.Errorf("%w: machine %q cpu overcommit restoring %q", ErrCorruptState, m.id, r.ID)
@@ -259,12 +272,22 @@ func (s *Scheduler) restoreFromStateLocked(st State) error {
 		if _, dup := fresh.byRequestID[rr.RequestID]; dup {
 			return fmt.Errorf("%w: duplicate request_id %q", ErrCorruptState, rr.RequestID)
 		}
-		if _, ok := fresh.byID[rr.ReservationID]; !ok {
+		r, ok := fresh.byID[rr.ReservationID]
+		if !ok {
 			return fmt.Errorf("%w: request_id %q references unknown reservation %q", ErrCorruptState, rr.RequestID, rr.ReservationID)
+		}
+		_, suffix, _ := strings.Cut(rr.Fingerprint, ".")
+		if r.RequestID != rr.RequestID || strings.TrimPrefix(grantFingerprint(r.Grants), ".") != suffix {
+			return fmt.Errorf("%w: inconsistent request or grants for reservation %q", ErrCorruptState, r.ID)
 		}
 		fresh.byRequestID[rr.RequestID] = requestRecord{
 			fingerprint:   rr.Fingerprint,
 			reservationID: rr.ReservationID,
+		}
+	}
+	for _, r := range fresh.active {
+		if r.Grants != nil && fresh.byRequestID[r.RequestID].reservationID != r.ID {
+			return fmt.Errorf("%w: active grant %q missing request record", ErrCorruptState, r.ID)
 		}
 	}
 	seenOrder := make(map[string]struct{}, len(fresh.byRequestID))

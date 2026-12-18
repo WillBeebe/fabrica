@@ -24,6 +24,7 @@ type accelState struct {
 }
 
 type machineState struct {
+	controls        *Controls
 	id              string
 	labels          map[string]string
 	cordoned        bool
@@ -148,6 +149,9 @@ func ValidateInventory(inv Inventory) error {
 }
 
 func validateMachine(m Machine) (int64, error) {
+	if err := validateControls(m.Controls); err != nil {
+		return 0, err
+	}
 	if strings.TrimSpace(m.ID) == "" || m.ID != strings.TrimSpace(m.ID) {
 		return 0, fmt.Errorf("%w: machine has empty or padded id %q", ErrInvalidInventory, m.ID)
 	}
@@ -227,6 +231,7 @@ func NewScheduler(inv Inventory, opts ...Option) (*Scheduler, error) {
 
 	for _, m := range inv.Machines {
 		ms := &machineState{
+			controls: cloneControls(m.Controls),
 			id:       m.ID,
 			labels:   cloneStringMap(m.Labels),
 			cordoned: m.Cordoned,
@@ -258,6 +263,7 @@ func NewScheduler(inv Inventory, opts ...Option) (*Scheduler, error) {
 }
 
 type normalizedRequest struct {
+	grants          *Grants
 	requestID       string
 	owner           string
 	cpuMilli        int64
@@ -412,7 +418,12 @@ func normalizeRequestWithDefault(req ReserveRequest, defaultPacking PackingPolic
 		excludedSet[id] = struct{}{}
 	}
 
+	grants, err := NormalizeGrants(req.Grants)
+	if err != nil {
+		return normalizedRequest{}, err
+	}
 	nr := normalizedRequest{
+		grants:          grants,
 		requestID:       req.RequestID,
 		owner:           req.Owner,
 		cpuMilli:        req.CPUMilli,
@@ -454,7 +465,7 @@ func fingerprintRequest(nr normalizedRequest) string {
 		fmt.Fprintf(h, "  *:%d:%d\n", a.Count, a.MinVRAMMiB)
 	}
 	fmt.Fprintf(h, "priority=%d\npreemptible=%t\n", nr.priority, nr.preemptible)
-	return hex.EncodeToString(h.Sum(nil))
+	return hex.EncodeToString(h.Sum(nil)) + grantFingerprint(nr.grants)
 }
 
 func writeSortedMap(h interface{ Write([]byte) (int, error) }, label string, m map[string]string) {
@@ -569,6 +580,7 @@ func (s *Scheduler) reserveLocked(nr normalizedRequest, now time.Time, groupID s
 	res := &Reservation{
 		ID:              resID,
 		RequestID:       nr.requestID,
+		Grants:          nr.grants,
 		FenceToken:      s.nextSeq,
 		GroupID:         groupID,
 		Owner:           nr.owner,
@@ -626,6 +638,7 @@ func (s *Scheduler) Plan(req ReserveRequest) (Reservation, error) {
 	return Reservation{
 		ID:              "plan",
 		RequestID:       nr.requestID,
+		Grants:          nr.grants,
 		Owner:           nr.owner,
 		MachineID:       best.machine.id,
 		CPUMilli:        nr.cpuMilli,
@@ -766,7 +779,7 @@ func candidateBetter(a, b scoredCandidate, policy PackingPolicy) bool {
 }
 
 func matchesStaticConstraints(m *machineState, nr normalizedRequest) bool {
-	if m.cordoned {
+	if m.cordoned || !controlsMatch(m.controls, nr.grants, nr.cpuMilli, nr.memMiB) {
 		return false
 	}
 	if len(nr.allowedSet) > 0 {
@@ -1458,6 +1471,7 @@ func (s *Scheduler) Snapshot() Snapshot {
 	for _, id := range s.machineOrder {
 		m := s.machines[id]
 		ms := MachineStatus{
+			Controls:           cloneControls(m.controls),
 			ID:                 m.id,
 			Labels:             cloneStringMap(m.labels),
 			Cordoned:           m.cordoned,
@@ -1548,6 +1562,9 @@ func cloneInt64Map(in map[string]int64) map[string]int64 {
 
 func cloneReservation(r *Reservation) Reservation {
 	cp := *r
+	cp.Grants = cloneGrants(r.Grants)
+	cp.ModelCalls = maps.Clone(r.ModelCalls)
+	cp.charged = nil
 	if len(r.Accelerators) > 0 {
 		cp.Accelerators = make([]AcceleratorGrant, len(r.Accelerators))
 		for i, g := range r.Accelerators {
