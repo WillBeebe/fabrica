@@ -90,4 +90,4 @@ For persistent scheduling, share one durable Fabrica inventory per machine
 across all harnesses. Bind a signed grant to a Nexum task generation and
 a preconfigured worker profile. Require the grant before dispatch. Reconcile
 surviving processes and outstanding grants on restart before offering the
-slot again. See the [ecosystem roadmap](https://github.com/WillBeebe/nexum/blob/main/docs/ECOSYSTEM_ROADMAP.md).
+slot again. See the [ecosystem roadmap](https://github.com/WillBeebe/catena/blob/main/ROADMAP.md).

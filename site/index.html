@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#111318" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f8f9fc" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#080b13" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f6fa" media="(prefers-color-scheme: light)">
 <title>Fabrica — Reserve compute you can give back</title>
 <meta name="description" content="Reserve CPU, memory and accelerators for a bounded time, check the budget and return the capacity when work ends.">
 <link rel="canonical" href="https://fabrica.fyi/">
@@ -24,13 +24,22 @@
 <body>
 <div class="site" data-page="lead" data-name="Fabrica" data-default="receipt" style="--accent-l:#8f5206;--accent-d:#f2b866;--second-l:#0a7362;--second-d:#59d7b3">
 <a href="#main" class="skip">Skip to content</a>
+<div class="rail"><nav class="wrap network" aria-label="Ecosystem">
+  <a href="https://catena.fyi/">Catena</a>
+  <a href="https://comlink.fyi/">Comlink</a>
+  <a href="https://nexum.fyi/">Nexum</a>
+  <a href="https://fari.fyi/">Fari</a>
+  <a href="https://nectere.fyi/">Nectere</a>
+  <a class="engineering" href="https://catena.fyi/engineering.html">Engineering</a>
+  <a href="https://catena.fyi/#collection">Collection</a>
+  <a href="https://github.com/WillBeebe/fabrica" target="_blank" rel="noopener">GitHub ↗</a>
+</nav></div>
 <header><div class="wrap top">
 <a class="brand" href="#reservation" aria-label="Fabrica home">
 <svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36" fill="none" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round"><path class="mk-a" d="M18 3.5 30.5 10.8v14.4L18 32.5 5.5 25.2V10.8Z"/><path class="mk-b" d="M13 13h10v10H13z"/></svg>fabrica</a>
 <nav class="primary" aria-label="Fabrica">
   <a href="#reservation">Reservation</a><a href="#inspector">Inspector</a><a href="#guide">Guide</a>
 </nav>
-<nav class="network" aria-label="Ecosystem"><a href="https://catena.fyi/" target="_blank" rel="noopener">Catena ↗</a><a href="https://nexum.fyi/" target="_blank" rel="noopener">Nexum ↗</a><a href="https://comlink.fyi/" target="_blank" rel="noopener">Comlink ↗</a><a href="https://nectere.fyi/" target="_blank" rel="noopener">Nectere ↗</a><a href="https://github.com/WillBeebe/fabrica" target="_blank" rel="noopener">GitHub ↗</a></nav>
 <a class="action" data-brief href="./agents.md"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="7" y="7" width="11" height="11" rx="2"/><path d="M4 13H3a1 1 0 0 1-1-1V4a2 2 0 0 1 2-2h8a1 1 0 0 1 1 1v1"/></svg>Copy setup brief</a>
 </div></header>
 <div class="wrap shell">
@@ -312,7 +321,16 @@ res, err := sched.Reserve(fabrica.ReserveRequest{
 })</code></pre><button class="small interactive" type="button" data-copy>Copy</button></div></details><details><summary>Which packing policy should I use?</summary><p><code>best_fit</code> is the default. It packs onto the tightest-fitting host and keeps idle accelerators free for jobs that need them. <code>least_allocated</code> spreads work across hosts. <code>lowest_cost</code> picks the lowest estimated credit cost first.</p></details><details><summary>What do the exit codes mean?</summary><p>0 is success. 1 is a validation failure, an unschedulable <code>pack</code>, a strict denial or conflict, or an I/O error. 2 is a usage error.</p></details></div>
 </section>
 </main>
-<footer class="between"><nav class="network" aria-label="Resources"><a href="https://catena.fyi/" target="_blank" rel="noopener">Catena ↗</a><a href="https://nexum.fyi/" target="_blank" rel="noopener">Nexum ↗</a><a href="https://comlink.fyi/" target="_blank" rel="noopener">Comlink ↗</a><a href="https://nectere.fyi/" target="_blank" rel="noopener">Nectere ↗</a><a href="https://cogitamus.fyi/" target="_blank" rel="noopener">Cogitamus research ↗</a><a href="https://github.com/WillBeebe/fabrica" target="_blank" rel="noopener">GitHub ↗</a><a href="./agents.md">agents.md</a></nav><span>Experimental · v0.1.0</span></footer>
+<footer class="between"><nav class="network" aria-label="Resources">
+  <a href="https://catena.fyi/">Catena</a>
+  <a href="https://comlink.fyi/">Comlink</a>
+  <a href="https://nexum.fyi/">Nexum</a>
+  <a href="https://fari.fyi/">Fari</a>
+  <a href="https://nectere.fyi/">Nectere</a>
+  <a href="https://cogitamus.fyi/" target="_blank" rel="noopener">Cogitamus research ↗</a>
+  <a href="https://github.com/WillBeebe/fabrica" target="_blank" rel="noopener">GitHub ↗</a>
+  <a href="./agents.md">agents.md</a>
+</nav><span>Tier 0 · v0.1.0</span></footer>
 </div>
 </div>
 </body>

@@ -15,7 +15,16 @@
   <a href="#working-commands">Commands</a> ·
   <a href="examples/exchange">Exchange Example</a> ·
   <a href="#current-limitations">Limits</a> ·
-  <a href="https://catena.fyi">Catena</a>
+  <a href="https://catena.fyi/#collection">Tier 0 · Catena collection</a>
+</p>
+
+<p align="center">
+  <a href="https://catena.fyi/">Catena</a> ·
+  <a href="https://comlink.fyi/">Comlink</a> ·
+  <a href="https://nexum.fyi/">Nexum</a> ·
+  <a href="https://fari.fyi/">Fari</a> ·
+  <a href="https://nectere.fyi/">Nectere</a> ·
+  <a href="https://catena.fyi/engineering.html">Engineering</a>
 </p>
 
 > **Status:** Experimental standalone first milestone (Go 1.26, standard library only).
@@ -163,7 +172,7 @@ The standalone scheduler and the two-host example leave these integration steps 
 
 Run `go run ./cmd/fabrica demo` to print an example report for [Legatus](https://github.com/WillBeebe/legatus).
 
-The [Nexum ecosystem roadmap](https://github.com/WillBeebe/nexum/blob/main/docs/ECOSYSTEM_ROADMAP.md) covers signed agreements, encrypted calls with [Comlink](https://github.com/WillBeebe/comlink-client), and coordinated work with [Nectere](https://github.com/WillBeebe/nectere).
+The [Catena roadmap](https://github.com/WillBeebe/catena/blob/main/ROADMAP.md) covers signed agreements, encrypted calls with [Comlink](https://github.com/WillBeebe/comlink), and coordinated work with [Nectere](https://github.com/WillBeebe/nectere).
 
 The [Cogitamus research project](https://cogitamus.fyi/) tests whether a frozen listener can use four examples from two teachers to solve new problems. [Cogito](https://cogitamus.fyi/#cogito) is the individual model that chooses one question before selecting a patch.
 

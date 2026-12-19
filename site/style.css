@@ -1,8 +1,8 @@
 html,body{margin:0}
 html{scroll-padding-top:88px}
 .site{color-scheme:light dark;
-  --bg:light-dark(#f8f9fc,#111318);--raised:light-dark(#fff,#191d26);--layer:light-dark(#f1f3f9,#212632);
-  --line:light-dark(#d7ddea,#323948);--ink:light-dark(#161f36,#edf0f6);--dim:light-dark(#506078,#adb8cc);
+  --bg:light-dark(#f4f6fa,#080b13);--raised:light-dark(#fff,#151820);--layer:light-dark(#edf0f6,#202531);
+  --line:light-dark(#d4dce9,#2a303d);--ink:light-dark(#141c2f,#e8eaed);--dim:light-dark(#506078,#adb8cc);
   --accent:light-dark(var(--accent-l),var(--accent-d));--second:light-dark(var(--second-l),var(--second-d));
   --mint:light-dark(#0a7362,#59d7b3);--warm:light-dark(#97530d,#f4bc74);--opposite:light-dark(#fff,#131522);
   --mono:ui-monospace,SFMono-Regular,Consolas,Menlo,monospace;--edge:clamp(18px,4vw,44px);
@@ -43,14 +43,23 @@ header{position:sticky;top:0;z-index:5;background:var(--raised);border-bottom:1p
   color:var(--dim);border-bottom:2px solid transparent;padding-top:2px}
 .primary a:is([aria-current],:hover){color:var(--accent);border-color:currentColor;text-decoration:none}
 .network,footer{font-size:12px;font-weight:500;color:var(--dim);gap:19px}
-.top .network{margin-left:auto}
+.network{flex-wrap:wrap;gap:4px clamp(12px,2vw,24px)}
+.network a{display:inline-flex;align-items:center;min-height:32px}
+.rail{background:var(--layer);border-bottom:1px solid var(--line)}
+.rail nav{padding-block:5px;font-size:.8125rem;font-weight:550}
+.rail a:first-child{font-weight:700;color:var(--ink)}
+.rail .engineering{margin-left:auto;color:var(--accent);font-weight:650}
+.top .action{margin-left:auto}
+@media (max-width:640px){
+  .rail nav{justify-content:center;gap:0 12px;font-size:.75rem}
+  .rail .engineering{margin-left:0}
+}
 .action,.small{background:var(--accent);color:var(--opposite);font-size:13px;font-weight:600;line-height:1.2;border-radius:7px;
   gap:7px;padding:11px 15px;white-space:nowrap;justify-content:center}
 .action:hover,.small:hover{color:var(--opposite);text-decoration:none;filter:brightness(1.06)}
 .small{padding:9px 13px}
 .between{justify-content:space-between}
 footer{margin-top:24px;border-top:1px solid var(--line);padding:22px 0 26px;flex-wrap:wrap}
-footer .network{flex-wrap:wrap}
 .view{padding-top:clamp(26px,4vw,56px)}
 .eyebrow,.sub,.status,small{font:500 12px/1.45 var(--mono)}
 .eyebrow{text-transform:uppercase;letter-spacing:.105em;font-weight:620;color:var(--accent)}
@@ -180,11 +189,6 @@ summary:hover{color:var(--accent)}
 pre{font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
 #guide .notes{margin-top:12px}
 /* Responsive */
-/* The widest top bar (brand, three views, ecosystem links, brief button) needs about 1060px of content width. */
-@media (max-width:1240px){
-  .top .network{display:none}
-  .top .action{margin-left:auto}
-}
 @media (max-width:970px){
   .map .lines{inset:0 12%;width:76%}
   .start{left:12%}.end{left:88%}
@@ -244,7 +248,6 @@ pre{font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
   .map .lines{inset:0 13.5%;width:73%}
   .start{left:13.5%}.end{left:86.5%}
   .outcome{padding:13px 14px}
-  .network{gap:13px}
   .reading{padding:15px 13px}
   h2{font-size:20px}
   .reading p{font-size:13px}
