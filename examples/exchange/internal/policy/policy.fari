@@ -1,0 +1,19 @@
+fari 4
+# Transport and bootstrap admission rules for the two-host Fabrica exchange.
+
+type ByteCount = Range<0,1000000000>
+
+export refrain valid_frame_size(size: ByteCount) -> Bool ! {}
+    return size > 0 and size < 33554432
+end
+
+export refrain valid_peers(distinct: Bool, local_ok: Bool, remote_ok: Bool) -> Bool ! {}
+    return distinct and local_ok and remote_ok
+end
+
+export refrain valid_ssh_target(host_ok: Bool, has_alias: Bool, alias_ok: Bool) -> Bool ! {}
+    return match has_alias
+        true  -> host_ok and alias_ok
+        false -> host_ok
+    end
+end

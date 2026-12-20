@@ -10,10 +10,11 @@ library stays offline and dependency-free.
 
 Use two machines you administer, with synchronized clocks and the same exact
 Go version (1.26 or later) in both command paths. The first can run macOS
-or Linux. The second needs Linux/amd64, a writable executable temporary
-directory and a known SSH host key. Both need Python 3.10+ and free space
+or Linux. The second needs Linux/amd64, POSIX `sh` with `sha256sum`, a writable
+executable temporary directory and a known SSH host key. Both need free space
 for a fresh Go build cache. Check the host key outside this exchange.
-The example requires an existing noninteractive SSH login.
+The example requires an existing noninteractive SSH login (or run `exchange local`
+on one machine without SSH).
 
 From this directory, replace `builder` with your SSH host alias. Keep the
 output outside the repository. Use a fresh directory for each run.
@@ -23,15 +24,17 @@ export GOWORK=off GOTOOLCHAIN=local
 go mod download
 go test -race ./...
 go vet ./...
-python3 -B -m unittest test_run
 work=$(mktemp -d)
-python3 -B run.py builder "$work/evidence" --local workstation --remote builder
+# Two-process local rehearsal (no SSH or second user required):
+go run . local --local workstation --remote builder "$work/local-evidence"
+# Or over SSH to a pinned Linux/amd64 host:
+go run . run --local workstation --remote builder builder "$work/evidence"
 ```
 
-The Python test runs both processes locally with temporary files. The last
-command uses SSH. The controller compiles the helper, sends the Linux
-helper and eight pinned source files, and launches the helper under the
-remote user **before** negotiation. Anyone with that SSH login already
+`go test -race ./...` exercises both peer processes and the real bootstrap
+locally with temporary files. `go run . run` uses SSH. The controller compiles
+the helper, sends the Linux helper (verified by SHA-256) and eight pinned source
+files, and launches the helper under the remote user **before** negotiation. Anyone with that SSH login already
 has permission to run commands. Review the code on both ends. Use the
 example only within one trust domain. It opens no listening ports, changes
 no service configuration and uses no model or payment provider.

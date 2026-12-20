@@ -1,0 +1,44 @@
+fari 4
+# Site validation and agent-report/v1 contract rules for Fabrica.
+
+type Count = Range<0,1000000>
+
+choice BriefStatus
+    Match
+    NeedsSync
+    OutOfSync
+    InvalidTextareaCount
+end
+
+choice ReportVerdict
+    Valid
+    BadSchema
+    BadProject
+    BadStatus
+    EmptySummary
+    MissingResult
+end
+
+export refrain check_brief(textarea_count: Count, matches: Bool, sync: Bool) -> BriefStatus ! {}
+    return match textarea_count == 1 | matches | sync
+        false | _     | _     -> InvalidTextareaCount
+        true  | true  | _     -> Match
+        true  | false | true  -> NeedsSync
+        true  | false | false -> OutOfSync
+    end
+end
+
+export refrain page_ready(brief_ok: Bool, broken_links: Count, canonical_count: Count, og_ok: Bool, sitemap_ok: Bool, robots_ok: Bool) -> Bool ! {}
+    return brief_ok and broken_links == 0 and canonical_count == 1 and og_ok and sitemap_ok and robots_ok
+end
+
+export refrain check_report(schema_ok: Bool, project_ok: Bool, status_ok: Bool, summary_ok: Bool, result_ok: Bool) -> ReportVerdict ! {}
+    return match schema_ok | project_ok | status_ok | summary_ok | result_ok
+        false | _     | _     | _     | _     -> BadSchema
+        true  | false | _     | _     | _     -> BadProject
+        true  | true  | false | _     | _     -> BadStatus
+        true  | true  | true  | false | _     -> EmptySummary
+        true  | true  | true  | true  | false -> MissingResult
+        true  | true  | true  | true  | true  -> Valid
+    end
+end

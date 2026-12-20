@@ -178,8 +178,12 @@ func main() {
 		in := bufio.NewScanner(os.Stdin)
 		in.Buffer(nil, 16<<20)
 		err = run(channel{in, os.Stdout}, me, os.Args[2], os.Args[3])
+	case len(os.Args) == 4 && os.Args[1] == "receive":
+		err = receiveFramed(os.Stdin, os.Stdout, os.Args[2], os.Args[3])
+	case len(os.Args) >= 2 && (os.Args[1] == "run" || os.Args[1] == "local"):
+		err = runExchangeCLI(os.Args[1], os.Args[2:])
 	default:
-		err = errors.New("usage: exchange first|second SELF PEER, or exchange verify PIN_SHA256")
+		err = errors.New("usage: exchange first|second|receive SELF PEER, exchange run [flags] HOST OUTPUT, exchange local [flags] OUTPUT, or exchange verify PIN_SHA256")
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

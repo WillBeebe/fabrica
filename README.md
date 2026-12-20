@@ -178,4 +178,4 @@ The [Cogitamus research project](https://cogitamus.fyi/) tests whether a frozen 
 
 ## Website
 
-The static site for [fabrica.fyi](https://fabrica.fyi) lives in [site/](site/) and has no dependencies. Check it with `python3 site/build.py --check`, or run `python3 site/build.py` and serve `site/dist`. To deploy, set the Vercel root directory to `site`.
+The static site for [fabrica.fyi](https://fabrica.fyi) lives in [site/](site/) and has no dependencies. Check it with `go run ./cmd/fabrica-site --check`, or run `go run ./cmd/fabrica-site` and serve `site/dist`. To deploy, set the Vercel root directory to `site`.
