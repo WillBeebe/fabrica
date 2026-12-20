@@ -1,0 +1,1076 @@
+fari 4
+export stylesheet fabrica_style
+  rule "html,body"
+    margin = "0"
+  end
+  rule ".site"
+    color_scheme = "light dark"
+    token bg = "light-dark(#f4f6fa,#080b13)"
+    token raised = "light-dark(#fff,#151820)"
+    token layer = "light-dark(#edf0f6,#202531)"
+    token line = "light-dark(#d4dce9,#2a303d)"
+    token ink = "light-dark(#141c2f,#e8eaed)"
+    token dim = "light-dark(#506078,#adb8cc)"
+    token accent = "light-dark(var(--accent-l),var(--accent-d))"
+    token second = "light-dark(var(--second-l),var(--second-d))"
+    token mint = "light-dark(#0a7362,#59d7b3)"
+    token warm = "light-dark(#97530d,#f4bc74)"
+    token opposite = "light-dark(#fff,#131522)"
+    token mono = "ui-monospace,SFMono-Regular,Consolas,Menlo,monospace"
+    token edge = "clamp(18px,4vw,44px)"
+    background = "var(--bg)"
+    color = "var(--ink)"
+    font = "400 14px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",system-ui,sans-serif"
+    letter_spacing = "-.012em"
+    min_height = "100svh"
+    display = "flex"
+    flex_direction = "column"
+  end
+  rule ".site *"
+    box_sizing = "border-box"
+    min_width = "0"
+  end
+  rule "p,h1,h2,h3,dl,dd,pre"
+    margin = "0"
+  end
+  rule "[hidden],.site:not(.ready) .interactive"
+    display = "none" important
+  end
+  rule ".site:not(.ready) .split"
+    display = "block"
+  end
+  rule ".site:not(.ready) article+article"
+    margin_top = "24px"
+  end
+  rule ".site:not(.ready) [data-caption]:not(.is-default)"
+    display = "none"
+  end
+  rule ".site:not(.ready) .map a"
+    pointer_events = "none"
+  end
+  rule ".site:not(.ready) .reading .hint"
+    display = "none"
+  end
+  rule "a"
+    color = "inherit"
+    text_decoration = "none"
+  end
+  rule "a:hover,.plain:hover"
+    color = "var(--accent)"
+    text_decoration = "underline"
+    text_underline_offset = "3px"
+  end
+  rule "a,button,summary"
+    touch_action = "manipulation"
+    cursor = "pointer"
+  end
+  rule "button"
+    font = "inherit"
+    color = "inherit"
+    border = "0"
+    padding = "0"
+    background = "none"
+  end
+  rule "code,textarea,pre"
+    font_family = "var(--mono)"
+  end
+  rule ":focus-visible"
+    outline = "2px solid var(--accent)"
+    outline_offset = "3px"
+  end
+  rule ":where(h1,article,main):focus"
+    outline = "none"
+  end
+  rule ".wrap"
+    width = "min(1160px,100% - var(--edge)*2)"
+    margin_inline = "auto"
+  end
+  rule ".shell,main"
+    flex = "1"
+  end
+  rule ".shell"
+    display = "flex"
+    flex_direction = "column"
+  end
+  rule ".skip"
+    position = "fixed"
+    top = "8px"
+    left = "8px"
+    padding = "8px 12px"
+    background = "var(--raised)"
+    border = "1px solid var(--line)"
+    border_radius = "6px"
+    z_index = "10"
+  end
+  rule ".skip:not(:focus)"
+    clip_path = "inset(50%)"
+    width = "1px"
+    height = "1px"
+    padding = "0"
+    border = "0"
+    overflow = "hidden"
+    white_space = "nowrap"
+  end
+  rule "header"
+    position = "sticky"
+    top = "0"
+    z_index = "5"
+    background = "var(--raised)"
+    border_bottom = "1px solid var(--line)"
+  end
+  rule ".top,.brand,nav,.between,.actions,.bar>span,.action,.small,.commands"
+    display = "flex"
+    align_items = "center"
+    gap = "12px"
+  end
+  rule ".top"
+    min_height = "69px"
+    gap = "clamp(16px,2.5vw,36px)"
+  end
+  rule ".brand"
+    gap = "9px"
+    letter_spacing = "-.055em"
+    font_weight = "680"
+    font_size = "22px"
+    line_height = "1"
+  end
+  rule ".brand:hover"
+    color = "inherit"
+    text_decoration = "none"
+  end
+  rule ".brand svg"
+    flex = "none"
+  end
+  rule ".mk-a"
+    stroke = "var(--accent)"
+  end
+  rule ".mk-b"
+    stroke = "var(--second)"
+  end
+  rule ".bar svg"
+    color = "var(--accent)"
+    flex = "none"
+  end
+  rule ".primary"
+    align_self = "stretch"
+    gap = "clamp(14px,2.1vw,28px)"
+  end
+  rule ".primary a"
+    display = "flex"
+    align_items = "center"
+    justify_content = "center"
+    height = "100%"
+    min_height = "69px"
+    font_size = "14px"
+    font_weight = "540"
+    color = "var(--dim)"
+    border_bottom = "2px solid transparent"
+    padding_top = "2px"
+  end
+  rule ".primary a:is([aria-current],:hover)"
+    color = "var(--accent)"
+    border_color = "currentColor"
+    text_decoration = "none"
+  end
+  rule ".network,footer"
+    font_size = "12px"
+    font_weight = "500"
+    color = "var(--dim)"
+    gap = "19px"
+  end
+  rule ".network"
+    flex_wrap = "wrap"
+    gap = "4px clamp(12px,2vw,24px)"
+  end
+  rule ".network a"
+    display = "inline-flex"
+    align_items = "center"
+    min_height = "32px"
+  end
+  rule ".rail"
+    background = "var(--layer)"
+    border_bottom = "1px solid var(--line)"
+  end
+  rule ".rail nav"
+    padding_block = "5px"
+    font_size = ".8125rem"
+    font_weight = "550"
+  end
+  rule ".rail a:first-child"
+    font_weight = "700"
+    color = "var(--ink)"
+  end
+  rule ".rail .engineering"
+    margin_left = "auto"
+    color = "var(--accent)"
+    font_weight = "650"
+  end
+  rule ".top .action"
+    margin_left = "auto"
+  end
+  media "(max-width: 640px)"
+    rule ".rail nav"
+      justify_content = "center"
+      gap = "0 12px"
+      font_size = ".75rem"
+    end
+    rule ".rail .engineering"
+      margin_left = "0"
+    end
+  end
+  rule ".action,.small"
+    background = "var(--accent)"
+    color = "var(--opposite)"
+    font_size = "13px"
+    font_weight = "600"
+    line_height = "1.2"
+    border_radius = "7px"
+    gap = "7px"
+    padding = "11px 15px"
+    white_space = "nowrap"
+    justify_content = "center"
+  end
+  rule ".action:hover,.small:hover"
+    color = "var(--opposite)"
+    text_decoration = "none"
+    filter = "brightness(1.06)"
+  end
+  rule ".small"
+    padding = "9px 13px"
+  end
+  rule ".between"
+    justify_content = "space-between"
+  end
+  rule "footer"
+    margin_top = "24px"
+    border_top = "1px solid var(--line)"
+    padding = "22px 0 26px"
+    flex_wrap = "wrap"
+  end
+  rule ".view"
+    padding_top = "clamp(26px,4vw,56px)"
+  end
+  rule ".eyebrow,.sub,.status,small"
+    font = "500 12px/1.45 var(--mono)"
+  end
+  rule ".eyebrow"
+    text_transform = "uppercase"
+    letter_spacing = ".105em"
+    font_weight = "620"
+    color = "var(--accent)"
+  end
+  rule ".lead"
+    display = "flex"
+    align_items = "center"
+    gap = "12px"
+    margin_bottom = "11px"
+  end
+  rule ".lead:before"
+    content = "\"\""
+    width = "22px"
+    height = "2px"
+    background = "currentColor"
+  end
+  rule "h1"
+    font_size = "clamp(32px,4.8vw,54px)"
+    line_height = "1.06"
+    font_weight = "610"
+    letter_spacing = "-.057em"
+  end
+  rule ".deck"
+    font_size = "clamp(14px,1.65vw,17px)"
+    line_height = "1.48"
+    color = "var(--dim)"
+    max_width = "67ch"
+    margin_top = "13px"
+  end
+  rule ".panel"
+    background = "var(--raised)"
+    border = "1px solid var(--line)"
+    border_radius = "11px"
+    overflow = "hidden"
+    margin_top = "27px"
+  end
+  rule ".bar"
+    padding = "16px 20px"
+    border_bottom = "1px solid var(--line)"
+    font_size = "13px"
+    font_weight = "570"
+  end
+  rule ".bar .sub"
+    gap = "6px"
+    color = "var(--dim)"
+  end
+  rule ".foot,.outcome"
+    font_size = "13px"
+    padding = "19px 0"
+    color = "var(--dim)"
+  end
+  rule ".foot"
+    font_size = "12px"
+  end
+  rule ".more,.notes a,.chapters-body a"
+    color = "var(--accent)"
+    font_weight = "560"
+  end
+  rule ".more"
+    flex_shrink = "0"
+    white_space = "nowrap"
+    font_size = "13px"
+  end
+  rule ".copy-status:not(:empty)"
+    position = "fixed"
+    bottom = "24px"
+    left = "50%"
+    transform = "translateX(-50%)"
+    width = "max-content"
+    max_width = "90vw"
+    padding = "14px 20px"
+    background = "var(--ink)"
+    color = "var(--bg)"
+    border_radius = "9px"
+    box_shadow = "0 7px 36px #0002"
+    z_index = "9"
+  end
+  rule ".brief-field"
+    width = "100%"
+    height = "32vh"
+    margin_top = "18px"
+  end
+  rule ".map"
+    height = "clamp(292px,24vw,342px)"
+    position = "relative"
+    background_color = "var(--bg)"
+    background_image = "radial-gradient(ellipse at center,color-mix(in srgb,var(--accent) 10%,transparent),transparent 72%), radial-gradient(color-mix(in srgb,var(--dim) 19%,transparent) .8px,transparent 1px)"
+    background_position = "center"
+    background_size = "auto,17px 17px"
+  end
+  rule ".lines"
+    position = "absolute"
+    inset = "0 14%"
+    width = "72%"
+    height = "100%"
+  end
+  rule ".branch"
+    transition = "opacity .25s"
+  end
+  rule ".branch.dim"
+    opacity = ".17"
+  end
+  rule ".c-accent"
+    color = "var(--accent)"
+  end
+  rule ".c-mint"
+    color = "var(--mint)"
+  end
+  rule ".c-warm"
+    color = "var(--warm)"
+  end
+  rule ".c-second"
+    color = "var(--second)"
+  end
+  rule ".map a:hover,.timeline a:hover,.chapters a:hover"
+    color = "var(--ink)"
+    text_decoration = "none"
+  end
+  rule ".hub,.checks"
+    position = "absolute"
+    top = "50%"
+    transform = "translate(-50%,-50%)"
+    display = "flex"
+    align_items = "center"
+    flex_direction = "column"
+  end
+  rule ".hub"
+    width = "23%"
+    text_align = "center"
+    font_size = "15px"
+    font_weight = "600"
+  end
+  rule ".start"
+    left = "14%"
+  end
+  rule ".end"
+    left = "86%"
+  end
+  rule ".emblem"
+    display = "grid"
+    place_items = "center"
+    background = "var(--raised)"
+    color = "var(--tone,var(--accent))"
+    height = "68px"
+    width = "68px"
+    border = "1.5px solid color-mix(in srgb,currentColor 65%,var(--line))"
+    border_radius = "50%"
+    box_shadow = "0 0 0 7px color-mix(in srgb,currentColor 10%,var(--bg))"
+  end
+  rule ".end .emblem"
+    border_radius = "19px"
+  end
+  rule ".name"
+    position = "absolute"
+    top = "calc(100% + 13px)"
+    overflow_wrap = "anywhere"
+  end
+  rule "small"
+    display = "block"
+    color = "var(--dim)"
+    margin_top = "2px"
+  end
+  rule ".checks"
+    left = "50%"
+    height = "95.625%"
+    justify_content = "space-around"
+    width = "clamp(196px,20.5%,236px)"
+  end
+  rule ".checks a"
+    width = "100%"
+    background = "var(--raised)"
+    border_radius = "9px"
+    border = "1px solid var(--line)"
+    padding = "12px 16px"
+    display = "flex"
+    align_items = "center"
+    gap = "13px"
+    box_shadow = "0 3px 8px #00000009"
+    font_weight = "560"
+    font_size = "14px"
+    line_height = "1.3"
+  end
+  rule ".t-ok"
+    token tone = "var(--mint)"
+  end
+  rule ".t-warn"
+    token tone = "var(--warm)"
+  end
+  rule ".t-accent"
+    token tone = "var(--accent)"
+  end
+  rule ".checks small,.hub small,.status"
+    color = "var(--tone,var(--mint))"
+  end
+  rule ".checks span"
+    overflow_wrap = "anywhere"
+  end
+  rule ".start small"
+    color = "var(--dim)"
+  end
+  rule ".badge"
+    flex = "none"
+    width = "21px"
+    height = "21px"
+    fill = "none"
+    stroke = "currentColor"
+    stroke_width = "1.75"
+    stroke_linecap = "round"
+    stroke_linejoin = "round"
+    color = "var(--tone,var(--mint))"
+  end
+  rule ".hub:is([aria-current],:hover) .emblem,.checks a:is([aria-current],:hover)"
+    outline = "2px solid var(--tone,var(--accent))"
+    outline_offset = "3px"
+  end
+  rule ".outcome"
+    padding = "17px 20px"
+    border_top = "1px solid var(--line)"
+    min_height = "63px"
+    gap = "24px"
+  end
+  rule ".outcome strong"
+    color = "var(--ink)"
+    font_weight = "620"
+  end
+  rule ".features"
+    display = "grid"
+    grid_template_columns = "repeat(3,1fr)"
+    gap = "clamp(18px,3vw,38px)"
+    border_top = "1px solid var(--line)"
+    margin_top = "26px"
+    padding = "28px 0 12px"
+  end
+  rule ".features h3"
+    font_size = "16px"
+    line_height = "1.25"
+    letter_spacing = "-.023em"
+    font_weight = "620"
+    margin_bottom = "6px"
+  end
+  rule ".features p"
+    color = "var(--dim)"
+    font_size = "14px"
+    line_height = "1.5"
+  end
+  rule ".features code"
+    font_size = "max(12px,.91em)"
+    color = "var(--ink)"
+  end
+  rule "#inspector h1"
+    font_size = "clamp(30px,4vw,44px)"
+  end
+  rule "#inspector .panel"
+    margin_top = "21px"
+  end
+  rule ".split"
+    display = "grid"
+    grid_template_columns = "minmax(218px,29%) 1fr"
+  end
+  rule ".timeline"
+    border_right = "1px solid var(--line)"
+    padding = "12px 0"
+    flex_direction = "column"
+    align_items = "stretch"
+    gap = "0"
+  end
+  rule ".timeline a"
+    display = "flex"
+    gap = "16px"
+    align_items = "center"
+    padding = "17px 22px"
+    position = "relative"
+    flex = "1"
+    font_weight = "550"
+    max_height = "108px"
+  end
+  rule ".timeline a:before"
+    content = "\"\""
+    height = "100%"
+    border_left = "1px dashed var(--line)"
+    position = "absolute"
+    top = "0"
+    left = "27px"
+  end
+  rule ".timeline a:first-child:before"
+    top = "50%"
+    height = "50%"
+  end
+  rule ".timeline a:last-child:before"
+    height = "50%"
+  end
+  rule ".timeline i"
+    width = "11px"
+    height = "11px"
+    border_radius = "50%"
+    border = "2px solid var(--dim)"
+    background = "var(--raised)"
+    position = "relative"
+    flex = "none"
+  end
+  rule ".timeline a[aria-current],.timeline a:hover,.chapters a:hover"
+    color = "var(--accent)"
+    background = "color-mix(in srgb,var(--accent) 9%,var(--raised))"
+  end
+  rule ".timeline a[aria-current]"
+    box_shadow = "inset 3px 0 var(--accent)"
+  end
+  rule ".timeline a[aria-current] i"
+    background = "var(--accent)"
+    border_color = "var(--accent)"
+    box_shadow = "0 0 0 4px color-mix(in srgb,var(--accent) 13%,transparent)"
+  end
+  rule ".timeline small"
+    color = "var(--dim)"
+  end
+  rule ".reading"
+    padding = "26px clamp(20px,3vw,36px)"
+  end
+  rule "h2"
+    font_size = "23px"
+    line_height = "1.22"
+    letter_spacing = "-.038em"
+    font_weight = "600"
+  end
+  rule ".reading h2"
+    margin = "14px 0 9px"
+  end
+  rule ".reading p,.notes p"
+    color = "var(--dim)"
+    max_width = "74ch"
+  end
+  rule "dl"
+    display = "grid"
+    grid_template_columns = "max-content 1fr"
+    gap = "6px 20px"
+    padding = "14px 0"
+    font_size = "13px"
+    align_items = "baseline"
+  end
+  rule "dt"
+    color = "var(--dim)"
+  end
+  rule "dd"
+    font = "12.5px/1.45 var(--mono)"
+    overflow_wrap = "anywhere"
+  end
+  rule ".artifact,.commands"
+    background = "var(--bg)"
+    border = "1px solid var(--line)"
+    border_radius = "7px"
+    padding = "14px 16px"
+  end
+  rule ".artifact label,.hash"
+    font_size = "12px"
+    color = "var(--dim)"
+  end
+  rule "textarea"
+    display = "block"
+    resize = "vertical"
+    width = "100%"
+    padding = "10px 12px"
+    background = "var(--raised)"
+    border = "1px solid var(--line)"
+    border_radius = "5px"
+    color = "var(--ink)"
+    font_size = "13px"
+    line_height = "1.45"
+    margin = "7px 0 10px"
+    field_sizing = "content"
+    min_height = "2.3em"
+  end
+  rule ".hash code"
+    font_size = "12px"
+    display = "block"
+    overflow_wrap = "anywhere"
+    color = "var(--ink)"
+    user_select = "all"
+  end
+  rule ".actions"
+    flex_wrap = "wrap"
+    gap = "12px 17px"
+    font_size = "13px"
+    margin_top = "18px"
+  end
+  rule ".check"
+    margin_top = "12px"
+  end
+  rule ".check span"
+    font_weight = "560"
+  end
+  rule "[data-result=\"match\"] [role=\"status\"]"
+    color = "var(--mint)"
+  end
+  rule "[data-result=\"changed\"] [role=\"status\"]"
+    color = "var(--warm)"
+  end
+  rule ".hint"
+    font_size = "12px"
+    margin_top = "10px"
+  end
+  rule ".notes"
+    margin = "28px 0 42px"
+  end
+  rule "details"
+    border_top = "1px solid var(--line)"
+    padding = "0 0 19px"
+  end
+  rule "details:not([open])"
+    padding = "0"
+  end
+  rule "summary"
+    display = "flex"
+    align_items = "center"
+    gap = "18px"
+    justify_content = "space-between"
+    list_style = "none"
+    padding = "19px 0"
+    font_size = "16px"
+    letter_spacing = "-.023em"
+    font_weight = "570"
+  end
+  rule "summary::-webkit-details-marker"
+    display = "none"
+  end
+  rule "summary:after"
+    content = "\"+\""
+    font_size = "20px"
+    line_height = "1"
+    color = "var(--dim)"
+  end
+  rule "details[open] summary:after"
+    content = "\"\u2212\""
+  end
+  rule "summary:hover"
+    color = "var(--accent)"
+  end
+  rule ".notes p"
+    margin_bottom = "12px"
+  end
+  rule ".notes p code,.chapters-body p code,.reading p code"
+    font_size = "max(12px,.91em)"
+    overflow_wrap = "anywhere"
+    color = "var(--ink)"
+  end
+  rule ".notes .commands"
+    margin = "4px 0 14px"
+  end
+  rule ".site[data-page=\"guide\"]"
+    token bg = "light-dark(color-mix(in srgb,var(--accent-l) 3%,#faf9f4),color-mix(in srgb,var(--accent-d) 5%,#17171b))"
+    token raised = "var(--bg)"
+    token line = "light-dark(color-mix(in srgb,var(--accent-l) 9%,#dcdad6),color-mix(in srgb,var(--accent-d) 9%,#38373f))"
+    token ink = "light-dark(#241f2e,#f4f0e8)"
+    token dim = "light-dark(#5b5666,#c2bcc9)"
+    token edge = "clamp(20px,5vw,56px)"
+  end
+  rule ".site[data-page=\"guide\"] .brand,#guide h1,#guide h2,.chapters i"
+    font_family = "Georgia,\"Times New Roman\",serif"
+  end
+  rule ".site[data-page=\"guide\"] .brand"
+    font_size = "27px"
+  end
+  rule ".site[data-page=\"guide\"] .action"
+    border_radius = "30px"
+  end
+  rule "#guide"
+    padding_top = "0"
+  end
+  rule ".opening"
+    display = "grid"
+    grid_template_columns = "1.1fr 1fr"
+    gap = "28px"
+    align_items = "center"
+    padding = "36px 0 30px"
+  end
+  rule "#guide h1"
+    font_size = "clamp(54px,6.1vw,83px)"
+    font_weight = "450"
+    letter_spacing = "-.057em"
+    line_height = ".94"
+    margin = "17px 0"
+  end
+  rule "#guide em"
+    color = "var(--accent)"
+  end
+  rule "#guide .deck"
+    max_width = "44ch"
+  end
+  rule ".engraving"
+    width = "100%"
+    height = "clamp(240px,23vw,310px)"
+  end
+  rule ".e-a"
+    color = "var(--accent)"
+  end
+  rule ".e-b"
+    color = "var(--second)"
+  end
+  rule ".engraving g"
+    opacity = ".77"
+  end
+  rule ".folio"
+    padding = "10px 0"
+  end
+  rule "#guide h2"
+    font_size = "26px"
+    font_weight = "450"
+  end
+  rule ".chapters"
+    display = "grid"
+    grid_template_columns = "repeat(3,1fr)"
+    gap = "0"
+    border_top = "1px solid var(--line)"
+  end
+  rule ".chapters a"
+    font_size = "16px"
+    display = "flex"
+    align_items = "center"
+    gap = "12px"
+    padding = "17px 4px 17px 0"
+  end
+  rule ".chapters i"
+    font_size = "17px"
+    color = "var(--dim)"
+  end
+  rule ".chapters a[aria-current]"
+    box_shadow = "inset 0 2px var(--accent)"
+    color = "var(--accent)"
+    font_weight = "590"
+    background = "none"
+  end
+  rule ".chapters-body article"
+    border_radius = "8px"
+    background = "color-mix(in srgb,var(--accent) 7%,var(--bg))"
+    padding = "20px 24px"
+  end
+  rule ".chapters-body p"
+    font_size = "15px"
+  end
+  rule ".chapters-body p a"
+    text_decoration = "underline"
+    text_underline_offset = "2px"
+  end
+  rule ".commands"
+    justify_content = "space-between"
+    margin = "14px 0"
+    gap = "16px"
+    padding = "12px 16px"
+    align_items = "flex-start"
+  end
+  rule "pre"
+    font_size = "13px"
+    white_space = "pre-wrap"
+    overflow_wrap = "anywhere"
+    line_height = "1.65"
+  end
+  rule "#guide .notes"
+    margin_top = "12px"
+  end
+  media "(max-width: 970px)"
+    rule ".map .lines"
+      inset = "0 12%"
+      width = "76%"
+    end
+    rule ".start"
+      left = "12%"
+    end
+    rule ".end"
+      left = "88%"
+    end
+    rule ".checks a"
+      padding = "11px 12px"
+      font_size = "13px"
+    end
+    rule ".split"
+      grid_template_columns = "210px 1fr"
+    end
+    rule ".timeline a"
+      padding = "16px 13px"
+      gap = "10px"
+    end
+    rule ".timeline a:before"
+      left = "18px"
+    end
+    rule ".opening"
+      padding_bottom = "20px"
+    end
+    rule ".chapters a"
+      font_size = "14px"
+    end
+  end
+  media "(max-width: 740px)"
+    rule ".top"
+      flex_wrap = "wrap"
+      min_height = "0"
+      gap = "6px 10px"
+      justify_content = "space-between"
+      padding_top = "12px"
+    end
+    rule ".primary"
+      width = "100%"
+      order = "3"
+      gap = "0"
+    end
+    rule ".primary a"
+      flex = "1"
+      min_height = "44px"
+    end
+    rule ".bar"
+      padding = "14px 16px"
+    end
+    rule ".outcome"
+      align_items = "start"
+      flex_direction = "column"
+      gap = "10px"
+      padding = "16px"
+    end
+    rule ".outcome strong"
+      display = "block"
+    end
+    rule ".features"
+      grid_template_columns = "1fr"
+      gap = "20px"
+    end
+    rule ".split"
+      display = "block"
+    end
+    rule ".timeline"
+      display = "grid"
+      grid_template_columns = "repeat(5,1fr)"
+      border = "0"
+      border_bottom = "1px solid var(--line)"
+      padding = "0"
+    end
+    rule ".timeline a"
+      font_size = "12px"
+      flex_direction = "column"
+      gap = "7px"
+      padding = "12px 2px"
+      text_align = "center"
+      line_height = "1.25"
+    end
+    rule ".timeline a:before,.timeline small"
+      display = "none"
+    end
+    rule ".timeline a[aria-current]"
+      box_shadow = "inset 0 -2px var(--accent)"
+    end
+    rule ".reading"
+      padding = "19px"
+    end
+    rule ".checks"
+      width = "156px"
+    end
+    rule ".checks a"
+      gap = "8px"
+      padding = "12px 9px"
+    end
+    rule ".emblem"
+      width = "52px"
+      height = "52px"
+    end
+    rule ".hub"
+      font_size = "13px"
+    end
+    rule ".opening"
+      grid_template_columns = "1fr"
+      gap = "6px"
+      padding = "30px 0 8px"
+    end
+    rule "#guide h1"
+      font_size = "clamp(44px,10vw,58px)"
+      margin = "13px 0"
+    end
+    rule ".engraving"
+      height = "clamp(153px,39vw,196px)"
+    end
+    rule ".chapters a"
+      flex_direction = "column"
+      align_items = "flex-start"
+      gap = "4px"
+      line_height = "1.2"
+      font_size = "13px"
+      padding = "12px 14px 15px 0"
+    end
+    rule ".chapters-body article"
+      padding = "16px"
+    end
+    rule ".chapters-body p"
+      font_size = "14px"
+    end
+    rule ".commands"
+      flex_direction = "column"
+      gap = "10px"
+    end
+    rule "pre"
+      font_size = "12px"
+    end
+    rule "footer"
+      gap = "13px"
+    end
+  end
+  media "(max-width: 550px)"
+    rule ".brand"
+      font_size = "20px"
+      gap = "7px"
+    end
+    rule ".brand svg"
+      width = "28px"
+      height = "28px"
+    end
+    rule ".action"
+      font_size = "12px"
+      padding_inline = "12px"
+    end
+    rule ".action svg,.bar .path"
+      display = "none"
+    end
+    rule ".deck"
+      margin_top = "10px"
+    end
+    rule ".panel"
+      margin_top = "19px"
+    end
+    rule ".bar"
+      padding = "13px"
+      gap = "6px"
+    end
+    rule ".map"
+      height = "271px"
+    end
+    rule ".checks"
+      width = "150px"
+    end
+    rule ".checks a"
+      font_size = "12px"
+      line_height = "1.32"
+      gap = "5px"
+      padding = "11px 7px"
+    end
+    rule ".badge"
+      width = "16px"
+      height = "16px"
+    end
+    rule ".emblem"
+      height = "43px"
+      width = "43px"
+      box_shadow = "0 0 0 4px color-mix(in srgb,currentColor 10%,var(--bg))"
+    end
+    rule ".emblem svg"
+      width = "22px"
+    end
+    rule ".end .emblem"
+      border_radius = "12px"
+    end
+    rule ".hub"
+      font_size = "12px"
+      line_height = "1.22"
+    end
+    rule ".hub .name"
+      top = "calc(100% + 11px)"
+    end
+    rule ".map .lines"
+      inset = "0 13.5%"
+      width = "73%"
+    end
+    rule ".start"
+      left = "13.5%"
+    end
+    rule ".end"
+      left = "86.5%"
+    end
+    rule ".outcome"
+      padding = "13px 14px"
+    end
+    rule ".reading"
+      padding = "15px 13px"
+    end
+    rule "h2"
+      font_size = "20px"
+    end
+    rule ".reading p"
+      font_size = "13px"
+    end
+    rule ".artifact"
+      padding = "11px"
+    end
+    rule ".check span:not(:empty)"
+      flex_basis = "100%"
+    end
+    rule "dl"
+      font_size = "12px"
+      gap = "8px 12px"
+      grid_template_columns = "minmax(70px,34%) 1fr"
+    end
+    rule "#guide h2"
+      font_size = "22px"
+    end
+    rule "summary"
+      font_size = "15px"
+    end
+  end
+  media "(max-width: 365px)"
+    rule ".site"
+      token edge = "12px"
+    end
+  end
+  media "(pointer: coarse)"
+    rule ".action,.small,.more"
+      min_height = "40px"
+      display = "inline-flex"
+      align_items = "center"
+    end
+  end
+  media "(prefers-reduced-motion: reduce)"
+    rule ".branch"
+      transition = "none"
+    end
+  end
+end
