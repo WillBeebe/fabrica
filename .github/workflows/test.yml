@@ -10,36 +10,38 @@ on:
   pull_request:
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GOWORK: "off"
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
-  test:
-    name: Test and validate demo
+  static-and-site:
+    name: Static checks and site
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     timeout-minutes: 10
-    env:
-      GOWORK: "off"
-
     steps:
       - name: Check out repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
       - name: Set up Go from go.mod
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go.mod
-
       - name: Check website links and setup brief
-        run: go run ./cmd/fabrica-site --check
-
+        run: go run -mod=readonly ./cmd/fabrica-site --check
       - name: Check formatting (gofmt)
-        shell: bash
         run: |
           set -euo pipefail
           unformatted="$(gofmt -l .)"
@@ -48,36 +50,95 @@ jobs:
             echo "$unformatted" >&2
             exit 1
           fi
+      - name: Vet root module
+        run: go vet -mod=readonly ./...
 
-      - name: Vet and test root module
-        shell: bash
-        run: |
-          set -euo pipefail
-          go vet ./...
-          go test -race -count=1 ./...
+  test-root:
+    name: Test root module
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Set up Go from go.mod
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - name: Test root module with race detector
+        run: go test -mod=readonly -race -count=1 ./...
 
-      - name: Vet and test nested examples/handoff module
+  test-examples:
+    name: Test nested examples/handoff module
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Set up Go from go.mod
         if: hashFiles('examples/handoff/go.mod') != ''
-        working-directory: examples/handoff
-        shell: bash
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - name: Vet and test nested examples/handoff module
         run: |
           set -euo pipefail
-          go vet ./...
-          go test -race -count=1 ./...
+          if [ ! -f examples/handoff/go.mod ]; then
+            echo "No examples/handoff/go.mod present; skipping nested examples/handoff checks."
+            exit 0
+          fi
+          cd examples/handoff
+          go vet -mod=readonly ./...
+          go test -mod=readonly -race -count=1 ./...
 
+  test-exchange:
+    name: Test two-host build protocol (examples/exchange)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Set up Go from go.mod
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
       - name: Test the two-host build protocol with local processes
         working-directory: examples/exchange
-        shell: bash
         run: |
           set -euo pipefail
-          go vet ./...
-          go test -race -count=1 ./...
+          go vet -mod=readonly ./...
+          go test -mod=readonly -race -count=1 ./...
 
+  demo:
+    name: Validate demo
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Set up Go from go.mod
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
       - name: Validate demo output (agent-report/v1)
-        shell: bash
         run: |
           set -euo pipefail
-          module_path="$(go list -m)"
+          module_path="$(go list -mod=readonly -m)"
           project="${module_path##*/}"
           if [[ ! "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || [ ! -d "./cmd/${project}" ]; then
             echo "Could not resolve ./cmd/${project} from module '${module_path}'." >&2
@@ -89,10 +150,43 @@ jobs:
           stdout_file="${tmp_dir}/${project}.json"
           stderr_file="${tmp_dir}/${project}.stderr.log"
 
-          if ! go run "./cmd/${project}" demo >"$stdout_file" 2>"$stderr_file"; then
+          if ! go run -mod=readonly "./cmd/${project}" demo >"$stdout_file" 2>"$stderr_file"; then
             echo "Demo failed for ${project}:" >&2
             cat "$stderr_file" >&2
             exit 1
           fi
 
-          go run ./cmd/fabrica-site --validate-report "$stdout_file" --project "$project"
+          go run -mod=readonly ./cmd/fabrica-site --validate-report "$stdout_file" --project "$project"
+
+  test:
+    name: Test and validate demo
+    needs: [static-and-site, test-root, test-examples, test-exchange, demo]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - name: Enforce all Fabrica checks succeeded
+        env:
+          RES_STATIC: ${{ needs.static-and-site.result }}
+          RES_ROOT: ${{ needs.test-root.result }}
+          RES_EXAMPLES: ${{ needs.test-examples.result }}
+          RES_EXCHANGE: ${{ needs.test-exchange.result }}
+          RES_DEMO: ${{ needs.demo.result }}
+        run: |
+          set -euo pipefail
+          failed=0
+          for pair in \
+            "static-and-site:${RES_STATIC}" \
+            "test-root:${RES_ROOT}" \
+            "test-examples:${RES_EXAMPLES}" \
+            "test-exchange:${RES_EXCHANGE}" \
+            "demo:${RES_DEMO}"; do
+            name="${pair%%:*}"
+            res="${pair#*:}"
+            if [[ "$res" != "success" ]]; then
+              echo "::error::Required job ${name} did not succeed (result=${res})"
+              failed=1
+            fi
+          done
+          exit "$failed"
