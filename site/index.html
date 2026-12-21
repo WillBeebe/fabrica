@@ -1,31 +1,33 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#080b13" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f4f6fa" media="(prefers-color-scheme: light)">
-<title>Fabrica — Reserve compute you can give back</title>
-<meta name="description" content="Reserve CPU, memory and accelerators for a bounded time, check the budget and return the capacity when work ends.">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#163fa4" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#eef3fb" media="(prefers-color-scheme: light)">
+<title>Fabrica — The tool crib · Reserve compute you can give back</title>
+<meta name="description" content="I can spare a GPU until four. Fabrica reserves CPU, memory and accelerators for a bounded time, accounts for the cost, and puts the slot back on the board when work ends.">
 <link rel="canonical" href="https://fabrica.fyi/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://fabrica.fyi/">
-<meta property="og:title" content="Fabrica — Reserve compute you can give back">
-<meta property="og:description" content="Reserve CPU, memory and accelerators for a bounded time, check the budget and return the capacity when work ends.">
+<meta property="og:title" content="Fabrica — The tool crib · Reserve compute you can give back">
+<meta property="og:description" content="I can spare a GPU until four. Fabrica reserves CPU, memory and accelerators for a bounded time, accounts for the cost, and puts the slot back on the board when work ends.">
 <meta property="og:image" content="https://fabrica.fyi/favicon.png">
 <meta name="twitter:card" content="summary">
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
 <link rel="icon" type="image/png" href="./favicon.png" sizes="128x128">
 <link rel="icon" href="./favicon.ico" sizes="any">
 <link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./identity.css">
 <script src="./site.js" defer></script>
+<script src="./identity.js" defer></script>
 </head>
 <body>
-<div class="site" data-page="lead" data-name="Fabrica" data-default="receipt" style="--accent-l:#8f5206;--accent-d:#f2b866;--second-l:#0a7362;--second-d:#59d7b3">
+<div class="site" data-world="fabrica" data-page="lead" data-name="Fabrica" data-default="receipt">
 <a href="#main" class="skip">Skip to content</a>
-<div class="rail"><nav class="wrap network" aria-label="Ecosystem">
-  <a href="https://catena.fyi/">Catena</a>
+<div class="rail"><nav class="wrap network" aria-label="Catena ecosystem">
+  <a href="https://catena.fyi/">Catena 1.0</a>
   <a href="https://comlink.fyi/">Comlink</a>
   <a href="https://nexum.fyi/">Nexum</a>
   <a href="https://fari.fyi/">Fari</a>
@@ -33,10 +35,11 @@
   <a class="engineering" href="https://catena.fyi/engineering.html">Engineering</a>
   <a href="https://catena.fyi/#collection">Collection</a>
   <a href="https://github.com/WillBeebe/fabrica" target="_blank" rel="noopener">GitHub ↗</a>
+  <button type="button" class="cid-theme-toggle" data-eco-theme-toggle data-cid-standalone-toggle aria-pressed="false">Light mode</button>
 </nav></div>
 <header><div class="wrap top">
 <a class="brand" href="#reservation" aria-label="Fabrica home">
-<svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36" fill="none" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round"><path class="mk-a" d="M18 3.5 30.5 10.8v14.4L18 32.5 5.5 25.2V10.8Z"/><path class="mk-b" d="M13 13h10v10H13z"/></svg>fabrica</a>
+<img src="./logo.svg" alt="" width="34" height="34">Fabrica</a>
 <nav class="primary" aria-label="Fabrica">
   <a href="#reservation">Reservation</a><a href="#inspector">Inspector</a><a href="#guide">Guide</a>
 </nav>
@@ -87,8 +90,39 @@ Fabrica models scheduling decisions in process. It never launches a process, mak
 <noscript><p>Read the walkthrough below or <a href="./agents.md">open the setup brief</a>. The interactive checks need JavaScript.</p></noscript>
 <main id="main" tabindex="-1">
 <section class="view" id="reservation" aria-label="Reservation">
+  <div class="cid-hero" id="cid-fabrica-hero">
+    <div class="cid-hero-in">
+      <div>
+        <div class="cid-eyebrow">
+          <span class="cid-pill">12 · CATENA 1.0 · v0.1.0</span>
+          <span>fa·bri·ca · workshop · The tool crib</span>
+        </div>
+        <h1 class="cid-title" id="cid-fabrica-title" tabindex="-1">Fabrica</h1>
+        <p class="cid-headline">“I can spare a GPU until four.”</p>
+        <div class="cid-lead">
+          <p>Which job fits? How much memory goes with it? Is there room in the budget? And if the same request arrives twice, how many slots did we promise?</p>
+          <p>One. Fabrica reserves the capacity for a bounded time, accounts for the cost, and puts the slot back on the board when the work ends.</p>
+        </div>
+        <p class="cid-turn">Finish early so someone else can use the slot. The return matters as much as the allocation.</p>
+        <div class="cid-device-row">
+          <span class="cid-device-mark" data-cid-device="fabrica" aria-hidden="true"><noscript><img src="./device-dark.svg" width="68" height="40" alt=""></noscript></span>
+          <div class="cid-device-meta"><strong>Stock cube</strong> · Reservation ticket · Go 1.26 standard-library scheduler</div>
+        </div>
+      </div>
+      <div class="cid-stage-card">
+        <div class="cid-stage-head">
+          <h2>Borrow a block</h2>
+          <span class="cid-mono">FREE → HELD → IN USE</span>
+        </div>
+        <p class="cid-stage-help">Reserve, seat, then release the same block. The return is as important as the checkout. This is a scheduling sketch, not a machine allocation.</p>
+        <div id="cid-fabrica-mount" data-cid-mount="fabrica"></div>
+        <noscript><div class="cid-noscript"><strong>Fabrica — The tool crib:</strong> Borrow a block. Reserve, seat, then release the same block. The return is as important as the checkout. This is a scheduling sketch, not a machine allocation. Finish early so someone else can use the slot. The return matters as much as the allocation.</div></noscript>
+      </div>
+    </div>
+  </div>
+  <div class="cid-section-divider" aria-hidden="true"><span class="cid-device-mark" data-cid-device="fabrica"></span></div>
   <div class="eyebrow lead">Go library &amp; CLI &nbsp; / &nbsp; v0.1.0</div>
-  <h1 tabindex="-1">Lend a build slot.<br>Get it back when the work ends.</h1>
+  <h2 class="cid-subhead">Lend a build slot. Get it back when the work ends.</h2>
   <p class="deck">Fabrica reserves compute for a bounded time, checks the budget and returns the capacity when work ends. Follow one build slot between two machines, from signed terms to a verified release.</p>
   <div class="panel">
     <div class="bar between">

@@ -1,12 +1,21 @@
 <p align="center">
-  <img src="site/logo.svg" width="72" height="72" alt="Fabrica" />
+  <img src="assets/logo.svg" width="72" height="72" alt="Fabrica" />
 </p>
 
 <h1 align="center">Fabrica</h1>
 
 <p align="center">
-  <strong>Lend a build slot. Get it back when the work ends.</strong><br />
+  <em>fa·bri·ca</em> · workshop · <strong>The tool crib</strong><br />
+  <strong>“I can spare a GPU until four.”</strong> — Return the slot when work ends.<br />
   Reserve CPU, memory and accelerators for a bounded time, check the budget and return the capacity when work ends.
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/stack-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/stack-light.svg" />
+    <img src="assets/stack-light.svg" width="840" height="176" alt="Fabrica light header plate: The tool crib — axonometric drafting blocks with amber reservation cube on vellum" />
+  </picture>
 </p>
 
 <p align="center">
@@ -19,13 +28,15 @@
 </p>
 
 <p align="center">
-  <a href="https://catena.fyi/">Catena</a> ·
+  <a href="https://catena.fyi/">Catena 1.0</a> ·
   <a href="https://comlink.fyi/">Comlink</a> ·
   <a href="https://nexum.fyi/">Nexum</a> ·
   <a href="https://fari.fyi/">Fari</a> ·
   <a href="https://nectere.fyi/">Nectere</a> ·
   <a href="https://catena.fyi/engineering.html">Engineering</a>
 </p>
+
+> **“I can spare a GPU until four.”** Which job fits? How much memory goes with it? Is there room in the budget? And if the same request arrives twice, how many slots did we promise? **One.** Finish early so someone else can use the slot — the return matters as much as the allocation.
 
 > **Status:** Experimental standalone first milestone (Go 1.26, standard library only).
 

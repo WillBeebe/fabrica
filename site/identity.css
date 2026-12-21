@@ -1,0 +1,798 @@
+/* Catena 1.0 bespoke world stylesheet — 12 Fabrica (The tool crib) */
+/* Signature polarity: dark. Zero external fonts, zero imports. */
+
+[data-world="fabrica"] {
+  --cid-bg: #163fa4;
+  --cid-surface: #113285;
+  --cid-surface-alt: #0e245a;
+  --cid-ink: #f3f0d8;
+  --cid-ink-muted: #bcdbff;
+  --cid-accent: #ffcd47;
+  --cid-accent-2: #7fbfff;
+  --cid-accent-ink: #0e245a;
+  --cid-link: #ffcd47;
+  --cid-highlight: #ffcd47;
+  --cid-border: #3c6bd4;
+  --cid-border-strong: #ffcd47;
+  --bg: #163fa4;
+  --bg-canvas: #163fa4;
+  --bg-panel: #113285;
+  --bg-card: #113285;
+  --bg-sec: #0e245a;
+  --surface: #113285;
+  --paper: #163fa4;
+  --fg: #f3f0d8;
+  --fg-dim: #bcdbff;
+  --fg-mute: #bcdbff;
+  --ink: #f3f0d8;
+  --ink-dim: #bcdbff;
+  --ink-mute: #bcdbff;
+  --accent: #ffcd47;
+  --second: #7fbfff;
+  --line: #3c6bd4;
+  --line-hi: #ffcd47;
+  --border: #3c6bd4;
+  --cid-font-display: Impact, 'Arial Narrow', 'Franklin Gothic Condensed', Arial, sans-serif;
+  --cid-font-body: 'Adwaita Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, Helvetica, sans-serif;
+  --cid-font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Courier New', monospace;
+  --cid-display-weight: 900;
+  --cid-display-style: normal;
+  --cid-display-tracking: 0.01em;
+  background-color: var(--cid-bg);
+  color: var(--cid-ink);
+  font-family: var(--cid-font-body);
+  min-height: 100%;
+}
+
+:where(:root[data-theme="light"]) [data-world="fabrica"]:not([data-world-mode="native"]),
+[data-world="fabrica"][data-theme="light"]:not([data-world-mode="native"]),
+[data-world="fabrica"][data-world-mode="alt"] {
+  --cid-bg: #eef3fb;
+  --cid-surface: #ffffff;
+  --cid-surface-alt: #dde8f8;
+  --cid-ink: #0e245a;
+  --cid-ink-muted: #34528a;
+  --cid-accent: #163fa4;
+  --cid-accent-2: #b94820;
+  --cid-accent-ink: #ffffff;
+  --cid-link: #163fa4;
+  --cid-highlight: #b94820;
+  --cid-border: #b3c7ea;
+  --cid-border-strong: #163fa4;
+  --bg: #eef3fb;
+  --bg-canvas: #eef3fb;
+  --bg-panel: #ffffff;
+  --bg-card: #ffffff;
+  --bg-sec: #dde8f8;
+  --surface: #ffffff;
+  --paper: #eef3fb;
+  --fg: #0e245a;
+  --fg-dim: #34528a;
+  --fg-mute: #34528a;
+  --ink: #0e245a;
+  --ink-dim: #34528a;
+  --ink-mute: #34528a;
+  --accent: #163fa4;
+  --second: #b94820;
+  --line: #b3c7ea;
+  --line-hi: #163fa4;
+  --border: #b3c7ea;
+}
+
+[data-world="fabrica"][data-world-mode="native"] {
+  --cid-bg: #163fa4;
+  --cid-surface: #113285;
+  --cid-surface-alt: #0e245a;
+  --cid-ink: #f3f0d8;
+  --cid-ink-muted: #bcdbff;
+  --cid-accent: #ffcd47;
+  --cid-accent-2: #7fbfff;
+  --cid-accent-ink: #0e245a;
+  --cid-link: #ffcd47;
+  --cid-highlight: #ffcd47;
+  --cid-border: #3c6bd4;
+  --cid-border-strong: #ffcd47;
+  --bg: #163fa4;
+  --bg-canvas: #163fa4;
+  --bg-panel: #113285;
+  --bg-card: #113285;
+  --bg-sec: #0e245a;
+  --surface: #113285;
+  --paper: #163fa4;
+  --fg: #f3f0d8;
+  --fg-dim: #bcdbff;
+  --fg-mute: #bcdbff;
+  --ink: #f3f0d8;
+  --ink-dim: #bcdbff;
+  --ink-mute: #bcdbff;
+  --accent: #ffcd47;
+  --second: #7fbfff;
+  --line: #3c6bd4;
+  --line-hi: #ffcd47;
+  --border: #3c6bd4;
+}
+
+[data-world="fabrica"][data-world-mode="alt"] {
+  --cid-bg: #eef3fb;
+  --cid-surface: #ffffff;
+  --cid-surface-alt: #dde8f8;
+  --cid-ink: #0e245a;
+  --cid-ink-muted: #34528a;
+  --cid-accent: #163fa4;
+  --cid-accent-2: #b94820;
+  --cid-accent-ink: #ffffff;
+  --cid-link: #163fa4;
+  --cid-highlight: #b94820;
+  --cid-border: #b3c7ea;
+  --cid-border-strong: #163fa4;
+  --bg: #eef3fb;
+  --bg-canvas: #eef3fb;
+  --bg-panel: #ffffff;
+  --bg-card: #ffffff;
+  --bg-sec: #dde8f8;
+  --surface: #ffffff;
+  --paper: #eef3fb;
+  --fg: #0e245a;
+  --fg-dim: #34528a;
+  --fg-mute: #34528a;
+  --ink: #0e245a;
+  --ink-dim: #34528a;
+  --ink-mute: #34528a;
+  --accent: #163fa4;
+  --second: #b94820;
+  --line: #b3c7ea;
+  --line-hi: #163fa4;
+  --border: #b3c7ea;
+}
+
+[data-world="fabrica"] h1,
+[data-world="fabrica"] h2,
+[data-world="fabrica"] .cid-title {
+  font-family: var(--cid-font-display);
+  font-weight: var(--cid-display-weight);
+  font-style: var(--cid-display-style);
+  letter-spacing: var(--cid-display-tracking);
+  color: var(--cid-ink);
+}
+
+[data-world="fabrica"] code,
+[data-world="fabrica"] pre,
+[data-world="fabrica"] .mono,
+[data-world="fabrica"] .cid-mono {
+  font-family: var(--cid-font-mono);
+}
+
+[data-world="fabrica"] a {
+  color: var(--cid-link);
+}
+
+[data-world="fabrica"] a:focus-visible,
+[data-world="fabrica"] button:focus-visible,
+[data-world="fabrica"] input:focus-visible,
+[data-world="fabrica"] select:focus-visible {
+  outline: 3px solid var(--cid-highlight);
+  outline-offset: 3px;
+}
+
+[data-world="fabrica"] .cid-hero {
+  background: var(--cid-bg);
+  color: var(--cid-ink);
+  padding: clamp(24px, 3.8vw, 52px) clamp(16px, 3vw, 40px);
+  border-bottom: 1px solid var(--cid-border);
+}
+
+[data-world="fabrica"] .cid-hero-in {
+  max-width: 1280px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.25fr);
+  gap: clamp(20px, 3.2vw, 48px);
+  align-items: start;
+}
+
+[data-world="fabrica"] .cid-eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  font-family: var(--cid-font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cid-ink-muted);
+}
+
+[data-world="fabrica"] .cid-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--cid-border-strong);
+  background: var(--cid-surface-alt);
+  color: var(--cid-ink);
+  font-weight: 700;
+}
+
+[data-world="fabrica"] .cid-title {
+  margin: 0 0 14px;
+  font-size: clamp(30px, 4.2vw, 56px);
+  line-height: 1.04;
+}
+
+[data-world="fabrica"] .cid-headline {
+  margin: 0 0 14px;
+  font-family: var(--cid-font-display);
+  font-size: clamp(19px, 2vw, 25px);
+  line-height: 1.28;
+  color: var(--cid-ink);
+}
+
+[data-world="fabrica"] .cid-lead {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 18px;
+  max-width: 58ch;
+  font-size: 15.5px;
+  line-height: 1.58;
+  color: var(--cid-ink-muted);
+}
+
+[data-world="fabrica"] .cid-lead p {
+  margin: 0;
+}
+
+[data-world="fabrica"] .cid-turn {
+  margin: 0 0 18px;
+  padding: 12px 15px;
+  border-left: 3px solid var(--cid-accent);
+  background: var(--cid-surface);
+  color: var(--cid-ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+[data-world="fabrica"] .cid-stage-card {
+  background: var(--cid-surface);
+  border: 1px solid var(--cid-border);
+  border-radius: 12px;
+  padding: 16px;
+}
+
+[data-world="fabrica"] .cid-stage-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+[data-world="fabrica"] .cid-stage-head h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.25;
+}
+
+[data-world="fabrica"] .cid-stage-help {
+  margin: 0 0 12px;
+  font-size: 13.5px;
+  line-height: 1.48;
+  color: var(--cid-ink-muted);
+}
+
+[data-world="fabrica"] .cid-stage {
+  width: 100%;
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid var(--cid-border);
+  user-select: none;
+  touch-action: pan-y;
+  cursor: pointer;
+}
+
+[data-world="fabrica"] .cid-stage.cid-drag {
+  cursor: ew-resize;
+}
+
+[data-world="fabrica"] .cid-stage.cid-hold {
+  touch-action: none;
+}
+
+[data-world="fabrica"] .cid-stage svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 5 / 3;
+}
+
+[data-world="fabrica"] .cid-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+[data-world="fabrica"] .cid-btn {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 15px;
+  border: 1.5px solid var(--cid-border-strong);
+  border-radius: 7px;
+  background: var(--cid-surface-alt);
+  color: var(--cid-ink);
+  font-family: var(--cid-font-body);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+[data-world="fabrica"] .cid-btn:hover {
+  border-color: var(--cid-accent);
+  background: var(--cid-bg);
+}
+
+[data-world="fabrica"] .cid-btn[aria-pressed="true"],
+[data-world="fabrica"] .cid-btn.cid-btn-strong {
+  background: var(--cid-accent);
+  color: var(--cid-accent-ink);
+  border-color: var(--cid-accent);
+}
+
+[data-world="fabrica"] .cid-btn-reset {
+  margin-left: auto;
+  border-style: dashed;
+  background: transparent;
+}
+
+[data-world="fabrica"] .cid-slider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--cid-ink);
+}
+
+[data-world="fabrica"] .cid-slider input {
+  flex: 1;
+  min-width: 100px;
+  height: 44px;
+  accent-color: var(--cid-accent);
+  cursor: ew-resize;
+}
+
+[data-world="fabrica"] .cid-slider output {
+  font-family: var(--cid-font-mono);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--cid-link);
+  white-space: nowrap;
+}
+
+[data-world="fabrica"] .cid-reply {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--cid-surface-alt);
+  border: 1px solid var(--cid-border);
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--cid-ink);
+}
+
+[data-world="fabrica"] .cid-disclosure {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--cid-ink-muted);
+}
+
+[data-world="fabrica"] .cid-device-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--cid-border);
+}
+
+[data-world="fabrica"] .cid-device-mark svg {
+  display: block;
+  width: 68px;
+  height: auto;
+}
+
+[data-world="fabrica"] .cid-device-meta {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--cid-ink-muted);
+}
+
+[data-world="fabrica"] .cid-device-meta strong {
+  color: var(--cid-ink);
+}
+
+[data-world="fabrica"] .cid-noscript {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px dashed var(--cid-border-strong);
+  border-radius: 8px;
+  background: var(--cid-surface-alt);
+  color: var(--cid-ink);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+/* Harmonize host site sections inside [data-world] without overriding .bp-sheet blueprints */
+[data-world="fabrica"] .card,
+[data-world="fabrica"] .panel,
+[data-world="fabrica"] .box,
+[data-world="fabrica"] pre {
+  background-color: var(--cid-surface);
+  border-color: var(--cid-border);
+  color: var(--cid-ink);
+}
+
+[data-world="fabrica"] {
+  background-image:
+    repeating-linear-gradient(153deg, rgba(127, 191, 255, 0.08) 0 1px, transparent 1px 36px);
+}
+[data-world="fabrica"] .cid-stage-card {
+  border: 2px solid var(--cid-accent);
+  border-radius: 4px;
+  box-shadow: 6px 6px 0 rgba(14, 36, 90, 0.85);
+}
+[data-world="fabrica"] .cid-title {
+  text-transform: uppercase;
+}
+
+@media (max-width: 960px) {
+  [data-world="fabrica"] .cid-hero-in {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-world="fabrica"] *,
+  [data-world="fabrica"] *::before,
+  [data-world="fabrica"] *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Host-site world harmonization — Fabrica (The tool crib) */
+html,
+body {
+  background-color: #163fa4;
+  color: #f3f0d8;
+}
+
+html[data-theme="light"],
+html[data-theme="light"] body {
+  background-color: #eef3fb;
+  color: #0e245a;
+}
+
+.site[data-world="fabrica"],
+.site[data-world="fabrica"][data-page="guide"] {
+  color-scheme: dark;
+  --bg: var(--cid-bg);
+  --raised: var(--cid-surface);
+  --layer: var(--cid-surface-alt);
+  --line: var(--cid-border);
+  --ink: var(--cid-ink);
+  --dim: var(--cid-ink-muted);
+  --accent: var(--cid-accent);
+  --second: var(--cid-accent-2);
+  --mint: #7ef0c7;
+  --warm: #ff9d5c;
+  --opposite: var(--cid-accent-ink);
+  --mono: var(--cid-font-mono);
+  background-color: var(--cid-bg);
+  color: var(--cid-ink);
+  font-family: var(--cid-font-body);
+}
+
+:where(:root[data-theme="light"]) .site[data-world="fabrica"]:not([data-world-mode="native"]),
+.site[data-world="fabrica"][data-world-mode="alt"],
+:where(:root[data-theme="light"]) .site[data-world="fabrica"][data-page="guide"]:not([data-world-mode="native"]),
+.site[data-world="fabrica"][data-page="guide"][data-world-mode="alt"] {
+  color-scheme: light;
+  --mint: #0b6e56;
+  --warm: #b94820;
+  background-image:
+    repeating-linear-gradient(153deg, rgba(22, 63, 164, 0.06) 0 1px, transparent 1px 36px);
+}
+
+/* Thin Nocturne ecosystem rail ("the way home") */
+.site[data-world="fabrica"] .rail {
+  background: #0c0b16;
+  color: #c7c4dc;
+  border-bottom: 1px solid #28263f;
+}
+
+.site[data-world="fabrica"] .rail a {
+  color: #c7c4dc;
+}
+
+.site[data-world="fabrica"] .rail a:first-child {
+  color: #f4f3fa;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.site[data-world="fabrica"] .rail a:hover {
+  color: #ffcd47;
+}
+
+.site[data-world="fabrica"] .rail .engineering {
+  color: #ffcd47;
+}
+
+.site[data-world="fabrica"] .cid-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 11px;
+  border-radius: 5px;
+  border: 1px solid #48456c;
+  background: #19172b;
+  color: #f4f3fa;
+  font-family: var(--cid-font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.site[data-world="fabrica"] .cid-theme-toggle:hover {
+  border-color: #ffcd47;
+  color: #ffcd47;
+}
+
+/* Sticky workshop drafting header */
+.site[data-world="fabrica"] header {
+  background: var(--cid-surface-alt);
+  border-bottom: 2px solid var(--cid-border-strong);
+}
+
+.site[data-world="fabrica"] .brand {
+  font-family: var(--cid-font-display);
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  font-size: 22px;
+  color: var(--cid-ink);
+}
+
+.site[data-world="fabrica"] .brand img {
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  display: block;
+  flex: none;
+}
+
+.site[data-world="fabrica"] .primary a {
+  color: var(--cid-ink-muted);
+  font-family: var(--cid-font-mono);
+  font-size: 12.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.site[data-world="fabrica"] .primary a:is([aria-current], :hover) {
+  color: var(--cid-accent);
+  border-color: var(--cid-accent);
+}
+
+.site[data-world="fabrica"] .action,
+.site[data-world="fabrica"] .small {
+  background: var(--cid-accent);
+  color: var(--cid-accent-ink);
+  border-radius: 4px;
+  font-weight: 700;
+}
+
+.site[data-world="fabrica"] .action:hover,
+.site[data-world="fabrica"] .small:hover {
+  color: var(--cid-accent-ink);
+  text-decoration: none;
+}
+
+.site[data-world="fabrica"] .skip,
+.site[data-world="fabrica"] .hub,
+.site[data-world="fabrica"] .timeline a,
+.site[data-world="fabrica"] .chapters a {
+  color: var(--cid-ink);
+}
+
+.site[data-world="fabrica"] .timeline a[aria-current],
+.site[data-world="fabrica"] .timeline a:hover,
+.site[data-world="fabrica"] .chapters a[aria-current],
+.site[data-world="fabrica"] .chapters a:hover {
+  color: var(--cid-accent);
+}
+
+.site[data-world="fabrica"] .cid-btn.cid-btn-strong:hover,
+.site[data-world="fabrica"] .cid-btn[aria-pressed="true"]:hover {
+  background: var(--cid-accent);
+  color: var(--cid-accent-ink);
+  filter: brightness(1.06);
+}
+
+/* Bespoke blueprint hero mounted inside lead view */
+.site[data-world="fabrica"] .cid-hero {
+  background: var(--cid-surface);
+  border: 2px solid var(--cid-border);
+  border-top: 4px solid var(--cid-accent);
+  border-radius: 4px;
+  padding: clamp(20px, 3vw, 34px);
+  margin-bottom: clamp(26px, 3.6vw, 42px);
+  box-shadow: 7px 7px 0 rgba(14, 36, 90, 0.55);
+}
+
+:where(:root[data-theme="light"]) .site[data-world="fabrica"]:not([data-world-mode="native"]) .cid-hero,
+.site[data-world="fabrica"][data-world-mode="alt"] .cid-hero {
+  box-shadow: 7px 7px 0 rgba(22, 63, 164, 0.14);
+}
+
+.site[data-world="fabrica"] .cid-hero-in {
+  max-width: none;
+  grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.24fr);
+}
+
+.site[data-world="fabrica"] .cid-section-divider {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 18px;
+}
+
+.site[data-world="fabrica"] .cid-section-divider::before,
+.site[data-world="fabrica"] .cid-section-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--cid-border);
+}
+
+.site[data-world="fabrica"] .cid-section-divider .cid-device-mark svg {
+  width: 52px;
+}
+
+.site[data-world="fabrica"] .cid-subhead {
+  font-family: var(--cid-font-display);
+  font-size: clamp(26px, 3.4vw, 40px);
+  line-height: 1.08;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: var(--cid-ink);
+}
+
+/* Workshop panels, flow map, inspector, guide, and footer */
+.site[data-world="fabrica"] .panel {
+  border: 1.5px solid var(--cid-border);
+  border-radius: 4px;
+  box-shadow: 5px 5px 0 rgba(14, 36, 90, 0.45);
+}
+
+:where(:root[data-theme="light"]) .site[data-world="fabrica"]:not([data-world-mode="native"]) .panel,
+.site[data-world="fabrica"][data-world-mode="alt"] .panel {
+  box-shadow: 5px 5px 0 rgba(22, 63, 164, 0.12);
+}
+
+.site[data-world="fabrica"] .map {
+  background-color: var(--cid-surface-alt);
+  background-image:
+    radial-gradient(ellipse at center, color-mix(in srgb, var(--cid-accent) 14%, transparent), transparent 72%),
+    repeating-linear-gradient(153deg, color-mix(in srgb, var(--cid-accent-2) 12%, transparent) 0 1px, transparent 1px 28px);
+}
+
+.site[data-world="fabrica"] .checks a,
+.site[data-world="fabrica"] .emblem {
+  background: var(--cid-surface);
+  color: var(--cid-ink);
+}
+
+.site[data-world="fabrica"] .emblem {
+  color: var(--tone, var(--cid-accent));
+}
+
+.site[data-world="fabrica"] .checks a {
+  border-radius: 4px;
+}
+
+.site[data-world="fabrica"] .artifact,
+.site[data-world="fabrica"] .commands {
+  background: var(--cid-surface-alt);
+  border-color: var(--cid-border);
+  border-radius: 4px;
+}
+
+.site[data-world="fabrica"] textarea {
+  background: var(--cid-surface);
+  border-color: var(--cid-border);
+  color: var(--cid-ink);
+}
+
+.site[data-world="fabrica"] .chapters-body article {
+  background: var(--cid-surface);
+  border: 1px solid var(--cid-border);
+  border-radius: 4px;
+}
+
+.site[data-world="fabrica"] .features h3 {
+  font-family: var(--cid-font-display);
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--cid-ink);
+}
+
+.site[data-world="fabrica"][data-page="guide"] .brand {
+  font-family: var(--cid-font-display);
+  font-size: 22px;
+}
+
+.site[data-world="fabrica"][data-page="guide"] #guide h1,
+.site[data-world="fabrica"][data-page="guide"] #guide h2 {
+  font-family: var(--cid-font-display);
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+.site[data-world="fabrica"][data-page="guide"] .action {
+  border-radius: 4px;
+}
+
+.site[data-world="fabrica"] footer {
+  border-top: 2px solid var(--cid-border);
+}
+
+.site[data-world="fabrica"] footer a {
+  color: var(--cid-ink-muted);
+}
+
+.site[data-world="fabrica"] footer a:hover {
+  color: var(--cid-accent);
+}
+
+@media (max-width: 960px) {
+  .site[data-world="fabrica"] .cid-hero-in {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 740px), (pointer: coarse) {
+  .site[data-world="fabrica"] .cid-theme-toggle {
+    min-height: 44px;
+    padding: 0 14px;
+  }
+}
+
+@media (max-width: 550px) {
+  .site[data-world="fabrica"] .cid-hero {
+    padding: 16px 14px;
+    box-shadow: 4px 4px 0 rgba(14, 36, 90, 0.45);
+  }
+  .site[data-world="fabrica"] .cid-stage-card {
+    padding: 12px;
+    box-shadow: 4px 4px 0 rgba(14, 36, 90, 0.7);
+  }
+  .site[data-world="fabrica"] .brand img {
+    width: 28px;
+    height: 28px;
+  }
+}
