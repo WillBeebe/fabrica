@@ -3,8 +3,8 @@ package fabrica
 import (
 	"errors"
 	"fmt"
-	"slices"
-	"strings"
+
+	"github.com/WillBeebe/fabrica/internal/farigrants"
 )
 
 // ErrModelNotGranted denies calls on ordinary capacity reservations, empty
@@ -27,54 +27,47 @@ type ModelCall struct {
 }
 
 func (u ModelUsage) fits(bound ModelUsage) bool {
-	return u.Tokens >= 0 && u.SpendMicros >= 0 && u.Tokens <= bound.Tokens && u.SpendMicros <= bound.SpendMicros
+	return farigrants.ModelUsageFits(u.Tokens, u.SpendMicros, bound.Tokens, bound.SpendMicros)
 }
 
-// charge accounts for both pending upper bounds and finalized charges.
-// Restore uses the same checked arithmetic as admission.
-func (r *Reservation) charge(callID string, call ModelCall) error {
-	if !validGrantID(callID) {
-		return fmt.Errorf("%w: invalid call ID", ErrInvalidRequest)
-	}
-	if r.Grants == nil {
+func mapModelGateError(code, msg string) error {
+	switch code {
+	case "model_not_granted":
 		return ErrModelNotGranted
-	}
-	i, ok := slices.BinarySearchFunc(r.Grants.Models, call.Model, func(m ModelLimit, key string) int { return strings.Compare(m.Model, key) })
-	if !ok {
-		return ErrModelNotGranted
-	}
-	limit := r.Grants.Models[i]
-	if call.Upper.Tokens < 0 || call.Upper.SpendMicros < 0 || (limit.MaxTokens > 0 && call.Upper.Tokens == 0) ||
-		(limit.MaxSpendMicros > 0 && call.Upper.SpendMicros == 0) {
-		return fmt.Errorf("%w: positive pre-call bound required for each capped dimension", ErrInvalidRequest)
-	}
-	if !call.Actual.fits(call.Upper) || (!call.Settled && call.Actual != (ModelUsage{})) {
-		return fmt.Errorf("%w: invalid settlement", ErrInvalidRequest)
-	}
-	if (limit.MaxTokens > 0 && call.Upper.Tokens > limit.MaxTokens) ||
-		(limit.MaxSpendMicros > 0 && call.Upper.SpendMicros > limit.MaxSpendMicros) {
+	case "budget_exceeded":
 		return ErrBudgetExceeded
+	case "overflow":
+		return ErrOverflow
+	case "request_conflict":
+		return ErrRequestConflict
+	default:
+		return fmt.Errorf("%w: %s", ErrInvalidRequest, msg)
 	}
-	amount := call.Upper
-	if call.Settled {
-		amount = call.Actual
+}
+
+func (r *Reservation) charge(callID string, call ModelCall) error {
+	var models []farigrants.ModelLimitRec
+	hasGrants := r.Grants != nil
+	if hasGrants {
+		models = toFariModelLimits(r.Grants.Models)
 	}
 	used := r.charged[call.Model]
-	tokens, err := checkedAddInt64(used.Tokens, amount.Tokens)
+	out, err := farigrants.TryValidateAndChargeModelCall(
+		hasGrants, models, callID, call.Model,
+		call.Upper.Tokens, call.Upper.SpendMicros,
+		call.Settled, call.Actual.Tokens, call.Actual.SpendMicros,
+		used.Tokens, used.SpendMicros,
+	)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %v", ErrInvalidRequest, err)
 	}
-	spend, err := checkedAddInt64(used.SpendMicros, amount.SpendMicros)
-	if err != nil {
-		return err
-	}
-	if (limit.MaxTokens > 0 && tokens > limit.MaxTokens) || (limit.MaxSpendMicros > 0 && spend > limit.MaxSpendMicros) {
-		return ErrBudgetExceeded
+	if !out.Ok {
+		return mapModelGateError(out.ErrCode, out.Message)
 	}
 	if r.charged == nil {
 		r.charged = make(map[string]ModelUsage)
 	}
-	r.charged[call.Model] = ModelUsage{Tokens: tokens, SpendMicros: spend}
+	r.charged[call.Model] = ModelUsage{Tokens: out.NewUsedTokens, SpendMicros: out.NewUsedSpendMicros}
 	return nil
 }
 
@@ -126,19 +119,23 @@ func (s *Scheduler) SettleModelCall(reservationID string, fence uint64, callID s
 	if !ok {
 		return ErrNotFound
 	}
-	if call.Settled {
-		if call.Actual != actual {
-			return ErrRequestConflict
-		}
+	used := r.charged[call.Model]
+	out, err := farigrants.TryComputeSettleModelCall(
+		call.Settled, call.Actual.Tokens, call.Actual.SpendMicros,
+		call.Upper.Tokens, call.Upper.SpendMicros,
+		actual.Tokens, actual.SpendMicros,
+		used.Tokens, used.SpendMicros,
+	)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidRequest, err)
+	}
+	if !out.Ok {
+		return mapModelGateError(out.ErrCode, out.Message)
+	}
+	if out.ErrCode == "noop" {
 		return nil
 	}
-	if !actual.fits(call.Upper) {
-		return fmt.Errorf("%w: usage outside pre-call bound", ErrInvalidRequest)
-	}
-	used := r.charged[call.Model]
-	used.Tokens -= call.Upper.Tokens - actual.Tokens
-	used.SpendMicros -= call.Upper.SpendMicros - actual.SpendMicros
-	r.charged[call.Model] = used
+	r.charged[call.Model] = ModelUsage{Tokens: out.NewUsedTokens, SpendMicros: out.NewUsedSpendMicros}
 	call.Settled, call.Actual = true, actual
 	r.ModelCalls[callID] = call
 	return nil

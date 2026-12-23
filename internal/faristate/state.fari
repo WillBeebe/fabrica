@@ -1,0 +1,942 @@
+fari 5
+
+export application faristate
+
+profile
+    name "fabrica_state"
+    max_loop_steps 1048576
+    max_alloc_bytes 16777216
+    max_call_depth 32
+end
+
+export record ValidateOutcome
+    ok: Bool
+    err_code: Utf8<0, 32>
+    message: Utf8<0, 512>
+end
+
+export record OwnerSpentInput
+    owner: Utf8<0, 4096>
+    spent: Int64
+end
+
+export record StatePoolInput
+    model: Utf8<0, 4096>
+    total: Int64
+end
+
+export record StateMachineInput
+    id: Utf8<0, 4096>
+    cpu_total: Int64
+    mem_total: Int64
+    accel_total_units: Int64
+    pools: Seq<StatePoolInput, 0, 128>
+end
+
+export record ResAccelGrantInput
+    model: Utf8<0, 4096>
+    count: Int64
+    device_ids: Seq<Int64, 0, 1024>
+end
+
+export record StateReservationInput
+    id: Utf8<0, 4096>
+    request_id: Utf8<0, 4096>
+    fence_token: UInt64
+    owner: Utf8<0, 4096>
+    machine_id: Utf8<0, 4096>
+    cpu_milli: Int64
+    memory_mib: Int64
+    cost: Int64
+    final_cost: Int64
+    refunded: Int64
+    max_budget: Int64
+    duration_seconds: Int64
+    created_zero: Bool
+    expires_after_created: Bool
+    has_grants: Bool
+    grants_valid: Bool
+    model_calls_valid: Bool
+    model_calls_err: Utf8<0, 512>
+    controls_match: Bool
+    status: Utf8<0, 64>
+    has_released_at: Bool
+    has_preempted_at: Bool
+    accelerators: Seq<ResAccelGrantInput, 0, 128>
+end
+
+export record StateRequestInput
+    request_id: Utf8<0, 4096>
+    fingerprint: Utf8<0, 4096>
+    reservation_id: Utf8<0, 4096>
+    grant_fp_suffix: Utf8<0, 256>
+end
+
+export record RestoreStateOutcome
+    ok: Bool
+    err_code: Utf8<0, 32>
+    message: Utf8<0, 512>
+    total_spent: Int64
+    owner_spent: Seq<OwnerSpentInput, 0, 2048>
+    request_order: Seq<Utf8<0, 4096>, 0, 8192>
+end
+
+export record TraceEventInput
+    at_sec: Int64
+    action: Utf8<0, 64>
+    has_request: Bool
+    request_valid: Bool
+    request_err: Utf8<0, 512>
+    reservation_id: Utf8<0, 4096>
+    request_id: Utf8<0, 4096>
+    extend_seconds: Int64
+    machine_id: Utf8<0, 4096>
+end
+
+export record SnapshotAccelMetric
+    used: Int64
+    total: Int64
+end
+
+export record SnapshotMachineMetric
+    cpu_used: Int64
+    cpu_total: Int64
+    mem_used: Int64
+    mem_total: Int64
+    accels: Seq<SnapshotAccelMetric, 0, 128>
+end
+
+export record TraceMetricsRec
+    events_processed: Int64
+    granted: Int64
+    replayed: Int64
+    denied: Int64
+    conflicts: Int64
+    released: Int64
+    expired: Int64
+    total_spent: Int64
+    overcommit_detected: Bool
+    peak_cpu_milli: Int64
+    peak_memory_mib: Int64
+    peak_accelerators: Int64
+    peak_active_reservations: Int64
+end
+
+export record DemoKV
+    k: Utf8<0, 64>
+    v: Utf8<0, 64>
+end
+
+export record DemoRate
+    model: Utf8<0, 64>
+    rate: Int64
+end
+
+export record DemoAccel
+    model: Utf8<0, 64>
+    count: Int64
+    vram_mib: Int64
+end
+
+export record DemoMachineSpec
+    id: Utf8<0, 64>
+    labels: Seq<DemoKV, 0, 16>
+    cpu_milli: Int64
+    memory_mib: Int64
+    accelerators: Seq<DemoAccel, 0, 8>
+    base_per_sec: Int64
+    cpu_core_per_sec: Int64
+    memory_gib_per_sec: Int64
+    accel_rates: Seq<DemoRate, 0, 8>
+end
+
+export record DemoAccelReq
+    model: Utf8<0, 64>
+    count: Int64
+    min_vram_mib: Int64
+end
+
+export record DemoTraceEventSpec
+    at_sec: Int64
+    action: Utf8<0, 32>
+    note: Utf8<0, 256>
+    has_request: Bool
+    request_id: Utf8<0, 64>
+    owner: Utf8<0, 64>
+    cpu_milli: Int64
+    memory_mib: Int64
+    duration_seconds: Int64
+    max_budget: Int64
+    required_labels: Seq<DemoKV, 0, 16>
+    accelerators: Seq<DemoAccelReq, 0, 8>
+    target_request_id: Utf8<0, 64>
+end
+
+export record DemoScenarioSpec
+    start_year: Int64
+    start_month: Int64
+    start_day: Int64
+    start_hour: Int64
+    default_packing: Utf8<0, 32>
+    total_budget: Int64
+    owner_budgets: Seq<DemoRate, 0, 16>
+    machines: Seq<DemoMachineSpec, 0, 8>
+    trace_name: Utf8<0, 64>
+    trace_description: Utf8<0, 256>
+    events: Seq<DemoTraceEventSpec, 0, 32>
+end
+
+record MachUsage
+    cpu_used: Int64
+    mem_used: Int64
+    accel_used_units: Int64
+    pool_used: Map<Utf8<0, 4096>, Int64, 128>
+    pool_devs: Map<Utf8<0, 4096>, Set<Int64, 2048>, 128>
+end
+
+record RestoreLoopAcc
+    ok: Bool
+    err_code: Utf8<0, 32>
+    message: Utf8<0, 512>
+    seen_res: Set<Utf8<0, 4096>, 4096>
+    res_owner: Map<Utf8<0, 4096>, Utf8<0, 4096>, 4096>
+    res_req: Map<Utf8<0, 4096>, Utf8<0, 4096>, 4096>
+    res_grants: Map<Utf8<0, 4096>, Bool, 4096>
+    active_ids: Seq<Utf8<0, 4096>, 0, 4096>
+    mach_usage: Map<Utf8<0, 4096>, MachUsage, 512>
+    computed_total: Int64
+    computed_owners: Map<Utf8<0, 4096>, Int64, 2048>
+end
+
+pure fn max_i64() -> Int64
+    9223372036854775807i64
+end
+
+pure fn min_i64() -> Int64
+    -9223372036854775807i64 - 1i64
+end
+
+pure fn ns_per_sec() -> Int64
+    1000000000i64
+end
+
+pure fn ok_v() -> ValidateOutcome
+    ValidateOutcome { ok: true, err_code: "", message: "" }
+end
+
+pure fn err_v(code: Utf8<0, 32>, msg: Utf8<0, 512>) -> ValidateOutcome
+    ValidateOutcome { ok: false, err_code: code, message: msg }
+end
+
+pure fn trimmed_nonempty(s: Utf8<0, 4096>) -> Bool
+    s.byte_len() > 0u64 && str_eq(s.trim(), s)
+end
+
+pure fn add_i64(a: Int64, b: Int64) -> (Bool, Int64)
+    let mx: Int64 = max_i64()
+    let mn: Int64 = min_i64()
+    if b > 0i64 && a > mx - b then
+        (false, 0i64)
+    else
+        if b < 0i64 && a < mn - b then
+            (false, 0i64)
+        else
+            (true, a + b)
+        end
+    end
+end
+
+pure fn str_cmp(a: Utf8<0, 4096>, b: Utf8<0, 4096>) -> Int8
+    let la: UInt64 = a.byte_len()
+    let lb: UInt64 = b.byte_len()
+    let n: UInt64 = if la < lb then la else lb end
+    let d: Int8 = repeat max_iters 4097 with i: UInt64 = 0u64
+        if i >= n then
+            break 0i8
+        end
+        let ba: UInt8 = a.byte_at(i).unwrap_or(0u8)
+        let bb: UInt8 = b.byte_at(i).unwrap_or(0u8)
+        if ba < bb then
+            break -1i8
+        end
+        if ba > bb then
+            break 1i8
+        end
+        continue(i + 1u64)
+    end
+    if d != 0i8 then
+        d
+    else
+        if la < lb then -1i8 else if la > lb then 1i8 else 0i8 end end
+    end
+end
+
+pure fn cut_after_dot(s: Utf8<0, 4096>) -> Utf8<0, 4096>
+    let n: UInt64 = s.byte_len()
+    let dot_idx: Option<UInt64> = repeat max_iters 4097 with i: UInt64 = 0u64
+        if i >= n then
+            break None<UInt64>
+        end
+        if s.byte_at(i).unwrap_or(0u8) == 46u8 then
+            break Some(i)
+        end
+        continue(i + 1u64)
+    end
+    match dot_idx
+        None -> ""
+        Some(idx) -> do
+            let bs: Result<Utf8<0, 4096>, Unit> = s.byte_slice(idx + 1u64, n)
+            match bs
+                Ok(v) -> v
+                Err(_) -> ""
+            end
+        end
+    end
+end
+
+pure fn add_str_set_4096(s: Set<Utf8<0, 4096>, 4096>, v: Utf8<0, 4096>) -> Set<Utf8<0, 4096>, 4096>
+    let r: Result<Set<Utf8<0, 4096>, 4096>, Unit> = s.add(v)
+    match r
+        Ok(ns) -> ns
+        Err(_) -> s
+    end
+end
+
+pure fn add_str_set_8192(s: Set<Utf8<0, 4096>, 8192>, v: Utf8<0, 4096>) -> Set<Utf8<0, 4096>, 8192>
+    let r: Result<Set<Utf8<0, 4096>, 8192>, Unit> = s.add(v)
+    match r
+        Ok(ns) -> ns
+        Err(_) -> s
+    end
+end
+
+pure fn append_str_4096(xs: Seq<Utf8<0, 4096>, 0, 4096>, v: Utf8<0, 4096>) -> Seq<Utf8<0, 4096>, 0, 4096>
+    let r: Result<Seq<Utf8<0, 4096>, 0, 4096>, Unit> = xs.append(v)
+    match r
+        Ok(s) -> s
+        Err(_) -> xs
+    end
+end
+
+pure fn append_str_8192(xs: Seq<Utf8<0, 4096>, 0, 8192>, v: Utf8<0, 4096>) -> Seq<Utf8<0, 4096>, 0, 8192>
+    let r: Result<Seq<Utf8<0, 4096>, 0, 8192>, Unit> = xs.append(v)
+    match r
+        Ok(s) -> s
+        Err(_) -> xs
+    end
+end
+
+pure fn find_machine_info(machines: Seq<StateMachineInput, 0, 512>, id: Utf8<0, 4096>) -> Option<StateMachineInput>
+    fold machines init None<StateMachineInput> max_steps 512 |_, m|
+        if str_eq(m.id, id) then fold_break(Some(m)) else fold_continue(None<StateMachineInput>) end
+    end
+end
+
+pure fn find_pool_info(pools: Seq<StatePoolInput, 0, 128>, model: Utf8<0, 4096>) -> Option<StatePoolInput>
+    fold pools init None<StatePoolInput> max_steps 128 |_, p|
+        if str_eq(p.model, model) then fold_break(Some(p)) else fold_continue(None<StatePoolInput>) end
+    end
+end
+
+pure fn apply_accel_restore_step(
+    m: StateMachineInput,
+    mu: MachUsage,
+    g: ResAccelGrantInput
+) -> (Bool, Utf8<0, 512>, MachUsage)
+    if g.count <= 0i64 then
+        (false, "non-positive accelerator grant count", mu)
+    else
+        match find_pool_info(m.pools, g.model)
+            None -> (false, "unknown accelerator model on machine", mu)
+            Some(pool) -> do
+                let cur_p_used: Int64 = mu.pool_used.get(g.model).unwrap_or(0i64)
+                let next_p_used: (Bool, Int64) = add_i64(cur_p_used, g.count)
+                let next_tot_used: (Bool, Int64) = add_i64(mu.accel_used_units, g.count)
+                if !next_p_used.0 || next_p_used.1 > pool.total || !next_tot_used.0 || next_tot_used.1 > m.accel_total_units then
+                    (false, "accelerator overcommit restoring reservation", mu)
+                else
+                    let devs_res: (Bool, Utf8<0, 512>, Set<Int64, 2048>) = if g.device_ids.len() > 0u64 then
+                        if (g.device_ids.len() as Int64) != g.count then
+                            (false, "accelerator device_ids length mismatch", set_new<Int64, 2048>())
+                        else
+                            let init_ds: Set<Int64, 2048> = mu.pool_devs.get(g.model).unwrap_or(set_new<Int64, 2048>())
+                            fold g.device_ids init (true, "", init_ds) max_steps 1024 |ds, dev|
+                                if !ds.0 then
+                                    fold_break(ds)
+                                else
+                                    if dev < 0i64 || dev >= pool.total then
+                                        fold_break((false, "accelerator device_id out of range", ds.2))
+                                    else
+                                        if ds.2.has(dev) then
+                                            fold_break((false, "duplicate accelerator device_id", ds.2))
+                                        else
+                                            let r_add: Result<Set<Int64, 2048>, Unit> = ds.2.add(dev)
+                                            let ns: Set<Int64, 2048> = match r_add
+                                                Ok(s) -> s
+                                                Err(_) -> ds.2
+                                            end
+                                            fold_continue((true, "", ns))
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    else
+                        (true, "", mu.pool_devs.get(g.model).unwrap_or(set_new<Int64, 2048>()))
+                    end
+                    if !devs_res.0 then
+                        (false, devs_res.1, mu)
+                    else
+                        let r_pu: Result<Map<Utf8<0, 4096>, Int64, 128>, Unit> = mu.pool_used.put(g.model, next_p_used.1)
+                        let next_pu: Map<Utf8<0, 4096>, Int64, 128> = match r_pu
+                            Ok(mp) -> mp
+                            Err(_) -> mu.pool_used
+                        end
+                        let r_pd: Result<Map<Utf8<0, 4096>, Set<Int64, 2048>, 128>, Unit> = mu.pool_devs.put(g.model, devs_res.2)
+                        let next_pd: Map<Utf8<0, 4096>, Set<Int64, 2048>, 128> = match r_pd
+                            Ok(mp) -> mp
+                            Err(_) -> mu.pool_devs
+                        end
+                        (true, "", MachUsage { cpu_used: mu.cpu_used, mem_used: mu.mem_used, accel_used_units: next_tot_used.1, pool_used: next_pu, pool_devs: next_pd })
+                    end
+                end
+            end
+        end
+    end
+end
+
+pure fn fail_acc(acc: RestoreLoopAcc, msg: Utf8<0, 512>) -> RestoreLoopAcc
+    RestoreLoopAcc {
+        ok: false, err_code: "corrupt_state", message: msg,
+        seen_res: acc.seen_res, res_owner: acc.res_owner, res_req: acc.res_req, res_grants: acc.res_grants,
+        active_ids: acc.active_ids, mach_usage: acc.mach_usage, computed_total: acc.computed_total, computed_owners: acc.computed_owners
+    }
+end
+
+pure fn restore_one_res(
+    acc: RestoreLoopAcc,
+    r: StateReservationInput,
+    machines: Seq<StateMachineInput, 0, 512>,
+    next_seq: UInt64
+) -> RestoreLoopAcc
+    if !trimmed_nonempty(r.id) then
+        fail_acc(acc, "reservation has empty id")
+    else
+        if acc.seen_res.has(r.id) then
+            fail_acc(acc, "duplicate reservation id")
+        else
+            if r.fence_token > next_seq then
+                fail_acc(acc, "reservation fence_token exceeds next_seq")
+            else
+                if !trimmed_nonempty(r.owner) then
+                    fail_acc(acc, "reservation has invalid owner")
+                else
+                    let num_bad: Bool = r.cpu_milli < 0i64 || r.memory_mib < 0i64 || r.cost < 0i64 || r.final_cost < 0i64 || r.refunded < 0i64 || r.max_budget < 0i64 || r.duration_seconds <= 0i64
+                    if num_bad || r.created_zero || !r.expires_after_created then
+                        fail_acc(acc, "reservation has invalid numeric field or lifetime")
+                    else
+                        if !r.grants_valid || (r.has_grants && r.fence_token == 0u64) then
+                            fail_acc(acc, "reservation has invalid grants or fence")
+                        else
+                            if !r.model_calls_valid then
+                                fail_acc(acc, r.model_calls_err)
+                            else
+                                match find_machine_info(machines, r.machine_id)
+                                    None -> fail_acc(acc, "reservation references unknown machine")
+                                    Some(mach) -> do
+                                        let status_res: (Bool, Utf8<0, 512>, Map<Utf8<0, 4096>, MachUsage, 512>, Seq<Utf8<0, 4096>, 0, 4096>) = if str_eq(r.status, "active") then
+                                            if !r.controls_match then
+                                                (false, "machine cannot enforce active grants", acc.mach_usage, acc.active_ids)
+                                            else
+                                                let cur_mu: MachUsage = acc.mach_usage.get(mach.id).unwrap_or(MachUsage { cpu_used: 0i64, mem_used: 0i64, accel_used_units: 0i64, pool_used: map_new<Utf8<0, 4096>, Int64, 128>(), pool_devs: map_new<Utf8<0, 4096>, Set<Int64, 2048>, 128>() })
+                                                let nc: (Bool, Int64) = add_i64(cur_mu.cpu_used, r.cpu_milli)
+                                                let nm: (Bool, Int64) = add_i64(cur_mu.mem_used, r.memory_mib)
+                                                if !nc.0 || nc.1 > mach.cpu_total || !nm.0 || nm.1 > mach.mem_total then
+                                                    (false, "machine cpu or memory overcommit", acc.mach_usage, acc.active_ids)
+                                                else
+                                                    let mu0: MachUsage = MachUsage { cpu_used: nc.1, mem_used: nm.1, accel_used_units: cur_mu.accel_used_units, pool_used: cur_mu.pool_used, pool_devs: cur_mu.pool_devs }
+                                                    let ar: (Bool, Utf8<0, 512>, MachUsage) = fold r.accelerators init (true, "", mu0) max_steps 128 |st, ag|
+                                                        if !st.0 then
+                                                            fold_break(st)
+                                                        else
+                                                            let nx: (Bool, Utf8<0, 512>, MachUsage) = apply_accel_restore_step(mach, st.2, ag)
+                                                            if !nx.0 then fold_break(nx) else fold_continue(nx) end
+                                                        end
+                                                    end
+                                                    if !ar.0 then
+                                                        (false, ar.1, acc.mach_usage, acc.active_ids)
+                                                    else
+                                                        let r_mu: Result<Map<Utf8<0, 4096>, MachUsage, 512>, Unit> = acc.mach_usage.put(mach.id, ar.2)
+                                                        let next_mu_map: Map<Utf8<0, 4096>, MachUsage, 512> = match r_mu
+                                                            Ok(mp) -> mp
+                                                            Err(_) -> acc.mach_usage
+                                                        end
+                                                        (true, "", next_mu_map, append_str_4096(acc.active_ids, r.id))
+                                                    end
+                                                end
+                                            end
+                                        else
+                                            if str_eq(r.status, "released") then
+                                                if !r.has_released_at then (false, "released reservation missing released_at", acc.mach_usage, acc.active_ids) else (true, "", acc.mach_usage, acc.active_ids) end
+                                            else
+                                                if str_eq(r.status, "preempted") then
+                                                    if !r.has_preempted_at then (false, "preempted reservation missing preempted_at", acc.mach_usage, acc.active_ids) else (true, "", acc.mach_usage, acc.active_ids) end
+                                                else
+                                                    if str_eq(r.status, "expired") then
+                                                        (true, "", acc.mach_usage, acc.active_ids)
+                                                    else
+                                                        (false, "reservation has unsupported status", acc.mach_usage, acc.active_ids)
+                                                    end
+                                                end
+                                            end
+                                        end
+                                        if !status_res.0 then
+                                            fail_acc(acc, status_res.1)
+                                        else
+                                            let nt: (Bool, Int64) = add_i64(acc.computed_total, r.final_cost)
+                                            let no: (Bool, Int64) = add_i64(acc.computed_owners.get(r.owner).unwrap_or(0i64), r.final_cost)
+                                            if !nt.0 || !no.0 then
+                                                fail_acc(acc, "total_spent or owner_spent overflow")
+                                            else
+                                                let r_co: Result<Map<Utf8<0, 4096>, Int64, 2048>, Unit> = acc.computed_owners.put(r.owner, no.1)
+                                                let co: Map<Utf8<0, 4096>, Int64, 2048> = match r_co
+                                                    Ok(mp) -> mp
+                                                    Err(_) -> acc.computed_owners
+                                                end
+                                                let r_ro: Result<Map<Utf8<0, 4096>, Utf8<0, 4096>, 4096>, Unit> = acc.res_owner.put(r.id, r.owner)
+                                                let ro: Map<Utf8<0, 4096>, Utf8<0, 4096>, 4096> = match r_ro
+                                                    Ok(mp) -> mp
+                                                    Err(_) -> acc.res_owner
+                                                end
+                                                let r_rq: Result<Map<Utf8<0, 4096>, Utf8<0, 4096>, 4096>, Unit> = acc.res_req.put(r.id, r.request_id)
+                                                let rq: Map<Utf8<0, 4096>, Utf8<0, 4096>, 4096> = match r_rq
+                                                    Ok(mp) -> mp
+                                                    Err(_) -> acc.res_req
+                                                end
+                                                let r_rg: Result<Map<Utf8<0, 4096>, Bool, 4096>, Unit> = acc.res_grants.put(r.id, r.has_grants)
+                                                let rg: Map<Utf8<0, 4096>, Bool, 4096> = match r_rg
+                                                    Ok(mp) -> mp
+                                                    Err(_) -> acc.res_grants
+                                                end
+                                                RestoreLoopAcc {
+                                                    ok: true, err_code: "", message: "",
+                                                    seen_res: add_str_set_4096(acc.seen_res, r.id),
+                                                    res_owner: ro, res_req: rq, res_grants: rg,
+                                                    active_ids: status_res.3, mach_usage: status_res.2,
+                                                    computed_total: nt.1, computed_owners: co
+                                                }
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+pure fn restore_err(msg: Utf8<0, 512>) -> RestoreStateOutcome
+    RestoreStateOutcome { ok: false, err_code: "corrupt_state", message: msg, total_spent: 0i64, owner_spent: [], request_order: [] }
+end
+
+export pure fn validate_and_recompute_state(
+    schema: Utf8<0, 128>,
+    inv_valid: Bool,
+    inv_err: Utf8<0, 512>,
+    next_seq: UInt64,
+    total_spent: Int64,
+    owner_spent_entries: Seq<OwnerSpentInput, 0, 2048>,
+    machines: Seq<StateMachineInput, 0, 512>,
+    reservations: Seq<StateReservationInput, 0, 4096>,
+    requests: Seq<StateRequestInput, 0, 8192>,
+    request_order: Seq<Utf8<0, 4096>, 0, 8192>
+) -> RestoreStateOutcome
+    if !str_eq(schema, "fabrica/state/v1") then
+        restore_err("unexpected schema")
+    else
+        if !inv_valid then
+            restore_err(inv_err)
+        else
+            if total_spent < 0i64 then
+                restore_err("negative total_spent")
+            else
+                let os_chk: (Bool, Map<Utf8<0, 4096>, Int64, 2048>) = fold owner_spent_entries init (true, map_new<Utf8<0, 4096>, Int64, 2048>()) max_steps 2048 |st, oe|
+                    if !st.0 then
+                        fold_break(st)
+                    else
+                        if !trimmed_nonempty(oe.owner) || oe.spent < 0i64 then
+                            fold_break((false, st.1))
+                        else
+                            let r_m: Result<Map<Utf8<0, 4096>, Int64, 2048>, Unit> = st.1.put(oe.owner, oe.spent)
+                            let nm: Map<Utf8<0, 4096>, Int64, 2048> = match r_m
+                                Ok(mp) -> mp
+                                Err(_) -> st.1
+                            end
+                            fold_continue((true, nm))
+                        end
+                    end
+                end
+                if !os_chk.0 then
+                    restore_err("invalid owner_spent entry")
+                else
+                    let init_acc: RestoreLoopAcc = RestoreLoopAcc {
+                        ok: true, err_code: "", message: "",
+                        seen_res: set_new<Utf8<0, 4096>, 4096>(),
+                        res_owner: map_new<Utf8<0, 4096>, Utf8<0, 4096>, 4096>(),
+                        res_req: map_new<Utf8<0, 4096>, Utf8<0, 4096>, 4096>(),
+                        res_grants: map_new<Utf8<0, 4096>, Bool, 4096>(),
+                        active_ids: [; cap 4096],
+                        mach_usage: map_new<Utf8<0, 4096>, MachUsage, 512>(),
+                        computed_total: 0i64,
+                        computed_owners: map_new<Utf8<0, 4096>, Int64, 2048>()
+                    }
+                    let fin: RestoreLoopAcc = fold reservations init init_acc max_steps 4096 |acc, r|
+                        if !acc.ok then
+                            fold_break(acc)
+                        else
+                            let nx: RestoreLoopAcc = restore_one_res(acc, r, machines, next_seq)
+                            if !nx.ok then fold_break(nx) else fold_continue(nx) end
+                        end
+                    end
+                    if !fin.ok then
+                        restore_err(fin.message)
+                    else
+                        if fin.computed_total != total_spent then
+                            restore_err("total_spent does not match reservation sum")
+                        else
+                            let b1_ok: Bool = fold owner_spent_entries init true max_steps 2048 |_, oe|
+                                if fin.computed_owners.get(oe.owner).unwrap_or(0i64) != oe.spent then fold_break(false) else fold_continue(true) end
+                            end
+                            let comp_keys: Seq<Utf8<0, 4096>, 0, 2048> = fin.computed_owners.keys()
+                            let b2_ok: Bool = if b1_ok then
+                                fold comp_keys init true max_steps 2048 |_, owner|
+                                    if os_chk.1.get(owner).unwrap_or(0i64) != fin.computed_owners.get(owner).unwrap_or(0i64) then fold_break(false) else fold_continue(true) end
+                                end
+                            else
+                                false
+                            end
+                            if !b2_ok then
+                                restore_err("owner_spent does not match reservation sum")
+                            else
+                                let rr_init_map: Map<Utf8<0, 4096>, Utf8<0, 4096>, 8192> = map_new<Utf8<0, 4096>, Utf8<0, 4096>, 8192>()
+                                let rr_init_set: Set<Utf8<0, 4096>, 8192> = set_new<Utf8<0, 4096>, 8192>()
+                                let rr_res: (Bool, Utf8<0, 512>, Map<Utf8<0, 4096>, Utf8<0, 4096>, 8192>, Set<Utf8<0, 4096>, 8192>) = fold requests init (true, "", rr_init_map, rr_init_set) max_steps 8192 |st, rr|
+                                    if !st.0 then
+                                        fold_break(st)
+                                    else
+                                        if !trimmed_nonempty(rr.request_id) || rr.fingerprint.byte_len() == 0u64 then
+                                            fold_break((false, "request missing request_id or fingerprint", st.2, st.3))
+                                        else
+                                            if st.3.has(rr.request_id) then
+                                                fold_break((false, "duplicate request_id in state", st.2, st.3))
+                                            else
+                                                if !fin.seen_res.has(rr.reservation_id) then
+                                                    fold_break((false, "request_id references unknown reservation", st.2, st.3))
+                                                else
+                                                    let res_req_id: Utf8<0, 4096> = fin.res_req.get(rr.reservation_id).unwrap_or("")
+                                                    let sfx: Utf8<0, 4096> = cut_after_dot(rr.fingerprint)
+                                                    if !str_eq(res_req_id, rr.request_id) || !str_eq(rr.grant_fp_suffix, sfx) then
+                                                        fold_break((false, "inconsistent request or grants for reservation", st.2, st.3))
+                                                    else
+                                                        let r_mp: Result<Map<Utf8<0, 4096>, Utf8<0, 4096>, 8192>, Unit> = st.2.put(rr.request_id, rr.reservation_id)
+                                                        let nm: Map<Utf8<0, 4096>, Utf8<0, 4096>, 8192> = match r_mp
+                                                            Ok(mp) -> mp
+                                                            Err(_) -> st.2
+                                                        end
+                                                        fold_continue((true, "", nm, add_str_set_8192(st.3, rr.request_id)))
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                                if !rr_res.0 then
+                                    restore_err(rr_res.1)
+                                else
+                                    let grants_ok: Bool = fold fin.active_ids init true max_steps 4096 |_, rid|
+                                        let hg: Bool = fin.res_grants.get(rid).unwrap_or(false)
+                                        if hg then
+                                            let rq: Utf8<0, 4096> = fin.res_req.get(rid).unwrap_or("")
+                                            if !str_eq(rr_res.2.get(rq).unwrap_or(""), rid) then fold_break(false) else fold_continue(true) end
+                                        else
+                                            fold_continue(true)
+                                        end
+                                    end
+                                    if !grants_ok then
+                                        restore_err("active grant missing request record")
+                                    else
+                                        let ord_st: (Set<Utf8<0, 4096>, 8192>, Seq<Utf8<0, 4096>, 0, 8192>) = fold request_order init (set_new<Utf8<0, 4096>, 8192>(), [; cap 8192]) max_steps 8192 |st, req_id|
+                                            if !rr_res.3.has(req_id) || st.0.has(req_id) then
+                                                fold_continue(st)
+                                            else
+                                                fold_continue((add_str_set_8192(st.0, req_id), append_str_8192(st.1, req_id)))
+                                            end
+                                        end
+                                        let all_req_keys: Seq<Utf8<0, 4096>, 0, 8192> = rr_res.2.keys()
+                                        let missing_raw: Seq<Utf8<0, 4096>, 0, 8192> = fold all_req_keys init [; cap 8192] max_steps 8192 |ms, rk|
+                                            if !ord_st.0.has(rk) then fold_continue(append_str_8192(ms, rk)) else fold_continue(ms) end
+                                        end
+                                        let missing_sorted: Seq<Utf8<0, 4096>, 0, 8192> = missing_raw.sort(fn(a: Utf8<0, 4096>, b: Utf8<0, 4096>) -> Int8 => str_cmp(a, b))
+                                        let final_order: Seq<Utf8<0, 4096>, 0, 8192> = fold missing_sorted init ord_st.1 max_steps 8192 |xs, mk|
+                                            fold_continue(append_str_8192(xs, mk))
+                                        end
+                                        let out_owners: Seq<OwnerSpentInput, 0, 2048> = fold comp_keys init [; cap 2048] max_steps 2048 |os, ow|
+                                            let sp: Int64 = fin.computed_owners.get(ow).unwrap_or(0i64)
+                                            if sp != 0i64 then
+                                                let r_o: Result<Seq<OwnerSpentInput, 0, 2048>, Unit> = os.append(OwnerSpentInput { owner: ow, spent: sp })
+                                                match r_o
+                                                    Ok(nos) -> fold_continue(nos)
+                                                    Err(_) -> fold_continue(os)
+                                                end
+                                            else
+                                                fold_continue(os)
+                                            end
+                                        end
+                                        RestoreStateOutcome { ok: true, err_code: "", message: "", total_spent: fin.computed_total, owner_spent: out_owners, request_order: final_order }
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+export pure fn validate_trace(default_packing: Utf8<0, 64>, events: Seq<TraceEventInput, 0, 4096>) -> ValidateOutcome
+    let pack_ok: Bool = str_eq(default_packing, "") || str_eq(default_packing, "best_fit") || str_eq(default_packing, "least_allocated") || str_eq(default_packing, "lowest_cost")
+    if !pack_ok then
+        err_v("invalid_request", "unsupported trace default_packing")
+    else
+        if events.len() == 0u64 then
+            err_v("invalid_request", "trace must contain at least one event")
+        else
+            let max_dur_sec: Int64 = max_i64() / ns_per_sec()
+            let res: (ValidateOutcome, Int64) = fold events init (ok_v(), 0i64) max_steps 4096 |st, ev|
+                if !st.0.ok then
+                    fold_break(st)
+                else
+                    if ev.at_sec < 0i64 then
+                        fold_break((err_v("invalid_request", "event at_sec must be non-negative"), st.1))
+                    else
+                        if ev.at_sec < st.1 then
+                            fold_break((err_v("invalid_request", "event at_sec precedes previous event"), st.1))
+                        else
+                            if ev.at_sec > max_dur_sec then
+                                fold_break((err_v("overflow", "event at_sec overflows duration"), st.1))
+                            else
+                                let ev_err: ValidateOutcome = if str_eq(ev.action, "reserve") then
+                                    if !ev.has_request then
+                                        err_v("invalid_request", "reserve requires request object")
+                                    else
+                                        if !ev.request_valid then err_v("invalid_request", ev.request_err) else ok_v() end
+                                    end
+                                else
+                                    if str_eq(ev.action, "extend") then
+                                        let hres: Bool = ev.reservation_id.byte_len() > 0u64
+                                        let hreq: Bool = ev.request_id.byte_len() > 0u64
+                                        if hres == hreq then
+                                            err_v("invalid_request", "extend must specify exactly one of reservation_id or request_id")
+                                        else
+                                            if ev.extend_seconds <= 0i64 || ev.extend_seconds > max_dur_sec then
+                                                err_v("invalid_request", "extend_seconds must be positive and fit duration")
+                                            else
+                                                ok_v()
+                                            end
+                                        end
+                                    else
+                                        if str_eq(ev.action, "cordon") || str_eq(ev.action, "uncordon") then
+                                            if !trimmed_nonempty(ev.machine_id) then
+                                                err_v("invalid_request", "cordon/uncordon requires valid machine_id")
+                                            else
+                                                ok_v()
+                                            end
+                                        else
+                                            if str_eq(ev.action, "release") then
+                                                let hres: Bool = ev.reservation_id.byte_len() > 0u64
+                                                let hreq: Bool = ev.request_id.byte_len() > 0u64
+                                                if !hres && !hreq then
+                                                    err_v("invalid_request", "release requires reservation_id or request_id")
+                                                else
+                                                    if hres && hreq then
+                                                        err_v("invalid_request", "release must specify exactly one of reservation_id or request_id")
+                                                    else
+                                                        if (hres && !trimmed_nonempty(ev.reservation_id)) || (hreq && !trimmed_nonempty(ev.request_id)) then
+                                                            err_v("invalid_request", "release identifier must be non-empty without surrounding whitespace")
+                                                        else
+                                                            ok_v()
+                                                        end
+                                                    end
+                                                end
+                                            else
+                                                if str_eq(ev.action, "expire") || str_eq(ev.action, "snapshot") then
+                                                    ok_v()
+                                                else
+                                                    err_v("invalid_request", "unsupported trace action")
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                                if !ev_err.ok then fold_break((ev_err, st.1)) else fold_continue((ok_v(), ev.at_sec)) end
+                            end
+                        end
+                    end
+                end
+            end
+            res.0
+        end
+    end
+end
+
+export pure fn update_peak_and_invariants(
+    m: TraceMetricsRec,
+    used_cpu: Int64,
+    used_mem: Int64,
+    used_accel: Int64,
+    active_res: Int64,
+    machines: Seq<SnapshotMachineMetric, 0, 512>
+) -> TraceMetricsRec
+    let over: Bool = fold machines init m.overcommit_detected max_steps 512 |ov, ms|
+        if ov then
+            fold_break(true)
+        else
+            if ms.cpu_used < 0i64 || ms.cpu_used > ms.cpu_total || ms.mem_used < 0i64 || ms.mem_used > ms.mem_total then
+                fold_break(true)
+            else
+                let a_ov: Bool = fold ms.accels init false max_steps 128 |_, ax|
+                    if ax.used < 0i64 || ax.used > ax.total then fold_break(true) else fold_continue(false) end
+                end
+                if a_ov then fold_break(true) else fold_continue(false) end
+            end
+        end
+    end
+    TraceMetricsRec {
+        events_processed: m.events_processed,
+        granted: m.granted,
+        replayed: m.replayed,
+        denied: m.denied,
+        conflicts: m.conflicts,
+        released: m.released,
+        expired: m.expired,
+        total_spent: m.total_spent,
+        overcommit_detected: over,
+        peak_cpu_milli: if used_cpu > m.peak_cpu_milli then used_cpu else m.peak_cpu_milli end,
+        peak_memory_mib: if used_mem > m.peak_memory_mib then used_mem else m.peak_memory_mib end,
+        peak_accelerators: if used_accel > m.peak_accelerators then used_accel else m.peak_accelerators end,
+        peak_active_reservations: if active_res > m.peak_active_reservations then active_res else m.peak_active_reservations end
+    }
+end
+
+export pure fn demo_scenario_spec() -> DemoScenarioSpec
+    let m1: DemoMachineSpec = DemoMachineSpec {
+        id: "workstation-gpu-01",
+        labels: [DemoKV { k: "zone", v: "local-lab" }, DemoKV { k: "arch", v: "amd64" }, DemoKV { k: "tier", v: "gpu" }],
+        cpu_milli: 8000i64, memory_mib: 32768i64,
+        accelerators: [DemoAccel { model: "nvidia-l4", count: 1i64, vram_mib: 24576i64 }],
+        base_per_sec: 1i64, cpu_core_per_sec: 1i64, memory_gib_per_sec: 0i64,
+        accel_rates: [DemoRate { model: "nvidia-l4", rate: 10i64 }]
+    }
+    let m2: DemoMachineSpec = DemoMachineSpec {
+        id: "studio-unified-02",
+        labels: [DemoKV { k: "zone", v: "local-lab" }, DemoKV { k: "arch", v: "arm64" }, DemoKV { k: "tier", v: "unified" }],
+        cpu_milli: 12000i64, memory_mib: 65536i64,
+        accelerators: [DemoAccel { model: "apple-m4-max", count: 1i64, vram_mib: 49152i64 }],
+        base_per_sec: 1i64, cpu_core_per_sec: 1i64, memory_gib_per_sec: 0i64,
+        accel_rates: [DemoRate { model: "apple-m4-max", rate: 8i64 }]
+    }
+    let m3: DemoMachineSpec = DemoMachineSpec {
+        id: "mini-cpu-03",
+        labels: [DemoKV { k: "zone", v: "local-lab" }, DemoKV { k: "arch", v: "arm64" }, DemoKV { k: "tier", v: "cpu" }],
+        cpu_milli: 4000i64, memory_mib: 16384i64, accelerators: [],
+        base_per_sec: 1i64, cpu_core_per_sec: 1i64, memory_gib_per_sec: 0i64, accel_rates: []
+    }
+    let e1: DemoTraceEventSpec = DemoTraceEventSpec {
+        at_sec: 0i64, action: "reserve", note: "job-alpha claims the sole nvidia-l4 GPU for 60s",
+        has_request: true, request_id: "req-alpha-gpu-1", owner: "job-alpha",
+        cpu_milli: 4000i64, memory_mib: 8192i64, duration_seconds: 60i64, max_budget: 1000i64,
+        required_labels: [DemoKV { k: "zone", v: "local-lab" }],
+        accelerators: [DemoAccelReq { model: "nvidia-l4", count: 1i64, min_vram_mib: 16384i64 }],
+        target_request_id: ""
+    }
+    let e2: DemoTraceEventSpec = DemoTraceEventSpec {
+        at_sec: 5i64, action: "reserve", note: "job-alpha safely retries identical request_id (idempotent replay)",
+        has_request: true, request_id: "req-alpha-gpu-1", owner: "job-alpha",
+        cpu_milli: 4000i64, memory_mib: 8192i64, duration_seconds: 60i64, max_budget: 1000i64,
+        required_labels: [DemoKV { k: "zone", v: "local-lab" }],
+        accelerators: [DemoAccelReq { model: "nvidia-l4", count: 1i64, min_vram_mib: 16384i64 }],
+        target_request_id: ""
+    }
+    let e3: DemoTraceEventSpec = DemoTraceEventSpec {
+        at_sec: 10i64, action: "reserve", note: "reusing req-alpha-gpu-1 with larger CPU fails with conflict",
+        has_request: true, request_id: "req-alpha-gpu-1", owner: "job-alpha",
+        cpu_milli: 6000i64, memory_mib: 8192i64, duration_seconds: 60i64, max_budget: 1000i64,
+        required_labels: [DemoKV { k: "zone", v: "local-lab" }],
+        accelerators: [DemoAccelReq { model: "nvidia-l4", count: 1i64, min_vram_mib: 16384i64 }],
+        target_request_id: ""
+    }
+    let e4: DemoTraceEventSpec = DemoTraceEventSpec {
+        at_sec: 15i64, action: "reserve", note: "competing job-beta requests nvidia-l4 while held by job-alpha; overcommit prevented",
+        has_request: true, request_id: "req-beta-gpu-1", owner: "job-beta",
+        cpu_milli: 4000i64, memory_mib: 16384i64, duration_seconds: 45i64, max_budget: 900i64,
+        required_labels: [DemoKV { k: "zone", v: "local-lab" }],
+        accelerators: [DemoAccelReq { model: "nvidia-l4", count: 1i64, min_vram_mib: 0i64 }],
+        target_request_id: ""
+    }
+    let e5: DemoTraceEventSpec = DemoTraceEventSpec {
+        at_sec: 20i64, action: "reserve", note: "CPU-only arm64 job-gamma packs onto mini-cpu-03 without stranding idle accelerators",
+        has_request: true, request_id: "req-gamma-cpu-1", owner: "job-gamma",
+        cpu_milli: 2000i64, memory_mib: 4096i64, duration_seconds: 40i64, max_budget: 300i64,
+        required_labels: [DemoKV { k: "zone", v: "local-lab" }, DemoKV { k: "arch", v: "arm64" }],
+        accelerators: [], target_request_id: ""
+    }
+    let e6: DemoTraceEventSpec = DemoTraceEventSpec {
+        at_sec: 30i64, action: "release", note: "job-gamma finishes early and releases capacity with pro-rata credit refund",
+        has_request: false, request_id: "", owner: "", cpu_milli: 0i64, memory_mib: 0i64,
+        duration_seconds: 0i64, max_budget: 0i64, required_labels: [], accelerators: [],
+        target_request_id: "req-gamma-cpu-1"
+    }
+    let e7: DemoTraceEventSpec = DemoTraceEventSpec {
+        at_sec: 60i64, action: "reserve", note: "job-alpha lease expires at t=60s; competing job-beta reuses freed nvidia-l4 capacity",
+        has_request: true, request_id: "req-beta-gpu-1", owner: "job-beta",
+        cpu_milli: 4000i64, memory_mib: 16384i64, duration_seconds: 45i64, max_budget: 900i64,
+        required_labels: [DemoKV { k: "zone", v: "local-lab" }],
+        accelerators: [DemoAccelReq { model: "nvidia-l4", count: 1i64, min_vram_mib: 0i64 }],
+        target_request_id: ""
+    }
+    DemoScenarioSpec {
+        start_year: 2026i64, start_month: 12i64, start_day: 13i64, start_hour: 12i64,
+        default_packing: "best_fit", total_budget: 5000i64,
+        owner_budgets: [DemoRate { model: "job-alpha", rate: 1500i64 }, DemoRate { model: "job-beta", rate: 1500i64 }, DemoRate { model: "job-gamma", rate: 600i64 }],
+        machines: [m1, m2, m3],
+        trace_name: "local-competing-jobs-demo",
+        trace_description: "Two competing jobs contend for a single nvidia-l4 GPU; capacity is safely reused after expiry.",
+        events: [e1, e2, e3, e4, e5, e6, e7]
+    }
+end
+
+export pure fn check_state_schema(s: Utf8<0, 64>) -> Bool
+    str_eq(s, "fabrica/state/v1")
+end
+
+export pure fn check_restore_and_trace_ok() -> Bool
+    let mach: StateMachineInput = StateMachineInput { id: "m1", cpu_total: 4000i64, mem_total: 8192i64, accel_total_units: 1i64, pools: [StatePoolInput { model: "l4", total: 1i64 }] }
+    let res: StateReservationInput = StateReservationInput {
+        id: "res-000001", request_id: "req-1", fence_token: 1u64, owner: "alice", machine_id: "m1",
+        cpu_milli: 2000i64, memory_mib: 4096i64, cost: 100i64, final_cost: 100i64, refunded: 0i64,
+        max_budget: 500i64, duration_seconds: 10i64, created_zero: false, expires_after_created: true,
+        has_grants: false, grants_valid: true, model_calls_valid: true, model_calls_err: "", controls_match: true,
+        status: "active", has_released_at: false, has_preempted_at: false,
+        accelerators: [ResAccelGrantInput { model: "l4", count: 1i64, device_ids: [0i64] }]
+    }
+    let st_ok: RestoreStateOutcome = validate_and_recompute_state("fabrica/state/v1", true, "", 1u64, 100i64, [OwnerSpentInput { owner: "alice", spent: 100i64 }], [mach], [res], [StateRequestInput { request_id: "req-1", fingerprint: "abc", reservation_id: "res-000001", grant_fp_suffix: "" }], [])
+    let st_bad_sum: RestoreStateOutcome = validate_and_recompute_state("fabrica/state/v1", true, "", 1u64, 999i64, [OwnerSpentInput { owner: "alice", spent: 100i64 }], [mach], [res], [], [])
+    let tv_ok: ValidateOutcome = validate_trace("best_fit", [TraceEventInput { at_sec: 0i64, action: "reserve", has_request: true, request_valid: true, request_err: "", reservation_id: "", request_id: "", extend_seconds: 0i64, machine_id: "" }])
+    let demo: DemoScenarioSpec = demo_scenario_spec()
+    let met: TraceMetricsRec = update_peak_and_invariants(TraceMetricsRec { events_processed: 0i64, granted: 0i64, replayed: 0i64, denied: 0i64, conflicts: 0i64, released: 0i64, expired: 0i64, total_spent: 0i64, overcommit_detected: false, peak_cpu_milli: 0i64, peak_memory_mib: 0i64, peak_accelerators: 0i64, peak_active_reservations: 0i64 }, 5000i64, 4096i64, 1i64, 1i64, [SnapshotMachineMetric { cpu_used: 5000i64, cpu_total: 4000i64, mem_used: 4096i64, mem_total: 8192i64, accels: [] }])
+    st_ok.ok && !st_bad_sum.ok && tv_ok.ok && demo.machines.len() == 3u64 && demo.events.len() == 7u64 && met.overcommit_detected && met.peak_cpu_milli == 5000i64
+end

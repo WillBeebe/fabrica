@@ -1,0 +1,541 @@
+fari 5
+
+export application farigrants
+
+profile
+    name "fabrica_grants"
+    max_loop_steps 262144
+    max_alloc_bytes 8388608
+    max_call_depth 32
+end
+
+export record ModelLimitRec
+    model: Utf8<0, 4096>
+    max_tokens: Int64
+    max_spend_micros: Int64
+end
+
+export record WorkspaceScopeRec
+    kind: Utf8<0, 64>
+    path: Utf8<0, 4096>
+    access: Utf8<0, 64>
+end
+
+export record ControlsRec
+    cpu: Bool
+    memory: Bool
+    model_gate: Bool
+    workspace_isolation: Bool
+    models: Seq<ModelLimitRec, 0, 1024>
+    workspace: Seq<WorkspaceScopeRec, 0, 1024>
+end
+
+export record NormalizeGrantsOutcome
+    ok: Bool
+    err_code: Utf8<0, 32>
+    message: Utf8<0, 512>
+    models: Seq<ModelLimitRec, 0, 1024>
+    workspace: Seq<WorkspaceScopeRec, 0, 1024>
+end
+
+export record ValidateOutcome
+    ok: Bool
+    err_code: Utf8<0, 32>
+    message: Utf8<0, 512>
+end
+
+export record ModelChargeOutcome
+    ok: Bool
+    err_code: Utf8<0, 32>
+    message: Utf8<0, 512>
+    new_used_tokens: Int64
+    new_used_spend_micros: Int64
+end
+
+pure fn max_i64() -> Int64
+    9223372036854775807i64
+end
+
+pure fn min_i64() -> Int64
+    -9223372036854775807i64 - 1i64
+end
+
+pure fn add_i64_safe(a: Int64, b: Int64) -> (Bool, Int64)
+    let mx: Int64 = max_i64()
+    let mn: Int64 = min_i64()
+    if b > 0i64 && a > mx - b then
+        (false, 0i64)
+    else
+        if b < 0i64 && a < mn - b then
+            (false, 0i64)
+        else
+            (true, a + b)
+        end
+    end
+end
+
+export pure fn str_cmp(a: Utf8<0, 4096>, b: Utf8<0, 4096>) -> Int8
+    let la: UInt64 = a.byte_len()
+    let lb: UInt64 = b.byte_len()
+    let n: UInt64 = if la < lb then la else lb end
+    let d: Int8 = repeat max_iters 4097 with i: UInt64 = 0u64
+        if i >= n then
+            break 0i8
+        end
+        let ba: UInt8 = a.byte_at(i).unwrap_or(0u8)
+        let bb: UInt8 = b.byte_at(i).unwrap_or(0u8)
+        if ba < bb then
+            break -1i8
+        end
+        if ba > bb then
+            break 1i8
+        end
+        continue(i + 1u64)
+    end
+    if d != 0i8 then
+        d
+    else
+        if la < lb then
+            -1i8
+        else
+            if la > lb then
+                1i8
+            else
+                0i8
+            end
+        end
+    end
+end
+
+pure fn is_unicode_control(cp: UInt32) -> Bool
+    cp <= 31u32 || (cp >= 127u32 && cp <= 159u32)
+end
+
+pure fn is_unicode_space(cp: UInt32) -> Bool
+    if cp == 32u32 || (cp >= 9u32 && cp <= 13u32) then
+        true
+    else
+        if cp == 133u32 || cp == 160u32 || cp == 5760u32 then
+            true
+        else
+            if (cp >= 8192u32 && cp <= 8202u32) || cp == 8232u32 || cp == 8233u32 || cp == 8239u32 || cp == 8287u32 || cp == 12288u32 then
+                true
+            else
+                false
+            end
+        end
+    end
+end
+
+pure fn has_unicode_control(s: Utf8<0, 4096>) -> Bool
+    let n: UInt64 = s.scalar_len()
+    repeat max_iters 4097 with i: UInt64 = 0u64
+        if i >= n then
+            break false
+        end
+        let cp: UInt32 = s.scalar_at(i).unwrap_or(0u32)
+        if is_unicode_control(cp) then
+            break true
+        end
+        continue(i + 1u64)
+    end
+end
+
+pure fn has_unicode_space_or_control(s: Utf8<0, 4096>) -> Bool
+    let n: UInt64 = s.scalar_len()
+    repeat max_iters 4097 with i: UInt64 = 0u64
+        if i >= n then
+            break false
+        end
+        let cp: UInt32 = s.scalar_at(i).unwrap_or(0u32)
+        if is_unicode_control(cp) || is_unicode_space(cp) then
+            break true
+        end
+        continue(i + 1u64)
+    end
+end
+
+export pure fn has_trimmed_nonempty(s: Utf8<0, 4096>) -> Bool
+    s.byte_len() > 0u64 && str_eq(s.trim(), s)
+end
+
+export pure fn valid_grant_id(v: Utf8<0, 4096>) -> Bool
+    if v.byte_len() == 0u64 then
+        false
+    else
+        let glob: Bool = v.contains("*") || v.contains("?") || v.contains("[") || v.contains("]")
+        if glob then
+            false
+        else
+            !has_unicode_space_or_control(v)
+        end
+    end
+end
+
+export pure fn valid_workspace_path(p: Utf8<0, 4096>) -> Bool
+    if p.byte_len() <= 1u64 then
+        false
+    else
+        if !p.starts_with("/") || p.ends_with("/") || !str_eq(p.trim(), p) then
+            false
+        else
+            if p.contains("//") || p.contains("*") || p.contains("?") || p.contains("[") || p.contains("]") || p.contains("\\") then
+                false
+            else
+                if p.ends_with("/.") || p.ends_with("/..") || p.contains("/./") || p.contains("/../") then
+                    false
+                else
+                    !has_unicode_control(p)
+                end
+            end
+        end
+    end
+end
+
+export pure fn valid_workspace_kind_access(kind: Utf8<0, 64>, access: Utf8<0, 64>) -> Bool
+    let k_ok: Bool = str_eq(kind, "file") || str_eq(kind, "directory") || str_eq(kind, "repo")
+    let a_ok: Bool = str_eq(access, "read") || str_eq(access, "read_write")
+    k_ok && a_ok
+end
+
+pure fn cmp_model_limit(a: ModelLimitRec, b: ModelLimitRec) -> Int8
+    str_cmp(a.model, b.model)
+end
+
+pure fn cmp_workspace_scope(a: WorkspaceScopeRec, b: WorkspaceScopeRec) -> Int8
+    str_cmp(a.path, b.path)
+end
+
+pure fn is_same_or_prefix_path(parent: Utf8<0, 4096>, child: Utf8<0, 4096>) -> Bool
+    str_eq(parent, child) || child.starts_with(parent.concat("/"))
+end
+
+pure fn check_models_sorted(models: Seq<ModelLimitRec, 0, 1024>) -> ValidateOutcome
+    let nm: UInt64 = models.len()
+    repeat max_iters 1025 with i: UInt64 = 0u64
+        if i >= nm then
+            break ValidateOutcome { ok: true, err_code: "", message: "" }
+        end
+        let m: ModelLimitRec = models.get(i).unwrap_or(ModelLimitRec { model: "", max_tokens: 0i64, max_spend_micros: 0i64 })
+        let limit_ok: Bool = m.max_tokens >= 0i64 && m.max_spend_micros >= 0i64 && (m.max_tokens > 0i64 || m.max_spend_micros > 0i64)
+        if !valid_grant_id(m.model) || !limit_ok then
+            break ValidateOutcome { ok: false, err_code: "invalid_request", message: "model needs an exact ID and positive token or spend limit" }
+        end
+        let is_dup: Bool = if i > 0u64 then
+            let prev: ModelLimitRec = models.get(i - 1u64).unwrap_or(ModelLimitRec { model: "", max_tokens: 0i64, max_spend_micros: 0i64 })
+            str_eq(prev.model, m.model)
+        else
+            false
+        end
+        if is_dup then
+            break ValidateOutcome { ok: false, err_code: "invalid_request", message: "duplicate model limit" }
+        end
+        continue(i + 1u64)
+    end
+end
+
+pure fn has_overlapping_ancestor(scopes: Seq<WorkspaceScopeRec, 0, 1024>, idx: UInt64, p: Utf8<0, 4096>) -> Bool
+    repeat max_iters 1025 with j: UInt64 = 0u64
+        if j >= idx then
+            break false
+        end
+        let prev: WorkspaceScopeRec = scopes.get(j).unwrap_or(WorkspaceScopeRec { kind: "", path: "", access: "" })
+        if is_same_or_prefix_path(prev.path, p) then
+            break true
+        end
+        continue(j + 1u64)
+    end
+end
+
+pure fn check_scopes_sorted(scopes: Seq<WorkspaceScopeRec, 0, 1024>) -> ValidateOutcome
+    let ns: UInt64 = scopes.len()
+    repeat max_iters 1025 with i: UInt64 = 0u64
+        if i >= ns then
+            break ValidateOutcome { ok: true, err_code: "", message: "" }
+        end
+        let sc: WorkspaceScopeRec = scopes.get(i).unwrap_or(WorkspaceScopeRec { kind: "", path: "", access: "" })
+        if !valid_workspace_path(sc.path) then
+            break ValidateOutcome { ok: false, err_code: "invalid_request", message: "invalid workspace path" }
+        end
+        if !valid_workspace_kind_access(sc.kind, sc.access) then
+            break ValidateOutcome { ok: false, err_code: "invalid_request", message: "invalid workspace kind or access" }
+        end
+        if has_overlapping_ancestor(scopes, i, sc.path) then
+            break ValidateOutcome { ok: false, err_code: "invalid_request", message: "overlapping workspace path" }
+        end
+        continue(i + 1u64)
+    end
+end
+
+export pure fn normalize_grants(
+    models: Seq<ModelLimitRec, 0, 1024>,
+    workspace: Seq<WorkspaceScopeRec, 0, 1024>
+) -> NormalizeGrantsOutcome
+    let sorted_models: Seq<ModelLimitRec, 0, 1024> = models.sort(cmp_model_limit)
+    let m_chk: ValidateOutcome = check_models_sorted(sorted_models)
+    if !m_chk.ok then
+        NormalizeGrantsOutcome {
+            ok: false,
+            err_code: m_chk.err_code,
+            message: m_chk.message,
+            models: [],
+            workspace: []
+        }
+    else
+        let sorted_scopes: Seq<WorkspaceScopeRec, 0, 1024> = workspace.sort(cmp_workspace_scope)
+        let s_chk: ValidateOutcome = check_scopes_sorted(sorted_scopes)
+        if !s_chk.ok then
+            NormalizeGrantsOutcome {
+                ok: false,
+                err_code: s_chk.err_code,
+                message: s_chk.message,
+                models: [],
+                workspace: []
+            }
+        else
+            NormalizeGrantsOutcome {
+                ok: true,
+                err_code: "",
+                message: "",
+                models: sorted_models,
+                workspace: sorted_scopes
+            }
+        end
+    end
+end
+
+export pure fn validate_controls(has_controls: Bool, c: ControlsRec) -> ValidateOutcome
+    if !has_controls then
+        ValidateOutcome { ok: true, err_code: "", message: "" }
+    else
+        if (c.models.len() > 0u64 && !c.model_gate) || (c.workspace.len() > 0u64 && !c.workspace_isolation) then
+            ValidateOutcome { ok: false, err_code: "invalid_inventory", message: "declared scopes require matching enforcement controls" }
+        else
+            let norm: NormalizeGrantsOutcome = normalize_grants(c.models, c.workspace)
+            if !norm.ok then
+                ValidateOutcome { ok: false, err_code: "invalid_inventory", message: norm.message }
+            else
+                ValidateOutcome { ok: true, err_code: "", message: "" }
+            end
+        end
+    end
+end
+
+pure fn controls_has_model(have_models: Seq<ModelLimitRec, 0, 1024>, want: ModelLimitRec) -> Bool
+    let n: UInt64 = have_models.len()
+    repeat max_iters 1025 with i: UInt64 = 0u64
+        if i >= n then
+            break false
+        end
+        let have: ModelLimitRec = have_models.get(i).unwrap_or(ModelLimitRec { model: "", max_tokens: 0i64, max_spend_micros: 0i64 })
+        if str_eq(have.model, want.model) && have.max_tokens >= want.max_tokens && have.max_spend_micros >= want.max_spend_micros then
+            break true
+        end
+        continue(i + 1u64)
+    end
+end
+
+pure fn controls_has_scope(have_scopes: Seq<WorkspaceScopeRec, 0, 1024>, want: WorkspaceScopeRec) -> Bool
+    let n: UInt64 = have_scopes.len()
+    repeat max_iters 1025 with i: UInt64 = 0u64
+        if i >= n then
+            break false
+        end
+        let have: WorkspaceScopeRec = have_scopes.get(i).unwrap_or(WorkspaceScopeRec { kind: "", path: "", access: "" })
+        let access_ok: Bool = str_eq(have.access, "read_write") || !str_eq(want.access, "read_write")
+        let match_ok: Bool = if access_ok then
+            if str_eq(have.path, want.path) then
+                str_eq(have.kind, want.kind)
+            else
+                !str_eq(want.kind, "repo") && !str_eq(have.kind, "file") && want.path.starts_with(have.path.concat("/"))
+            end
+        else
+            false
+        end
+        if match_ok then
+            break true
+        end
+        continue(i + 1u64)
+    end
+end
+
+export pure fn controls_match(
+    has_controls: Bool,
+    c: ControlsRec,
+    has_grants: Bool,
+    g_models: Seq<ModelLimitRec, 0, 1024>,
+    g_workspace: Seq<WorkspaceScopeRec, 0, 1024>,
+    cpu: Int64,
+    mem: Int64
+) -> Bool
+    if !has_grants then
+        true
+    else
+        if !has_controls || !c.model_gate || !c.workspace_isolation || (cpu > 0i64 && !c.cpu) || (mem > 0i64 && !c.memory) then
+            false
+        else
+            let nm: UInt64 = g_models.len()
+            let models_ok: Bool = repeat max_iters 1025 with i: UInt64 = 0u64
+                if i >= nm then
+                    break true
+                end
+                let want: ModelLimitRec = g_models.get(i).unwrap_or(ModelLimitRec { model: "", max_tokens: 0i64, max_spend_micros: 0i64 })
+                if !controls_has_model(c.models, want) then
+                    break false
+                end
+                continue(i + 1u64)
+            end
+            if !models_ok then
+                false
+            else
+                let nw: UInt64 = g_workspace.len()
+                repeat max_iters 1025 with i: UInt64 = 0u64
+                    if i >= nw then
+                        break true
+                    end
+                    let want: WorkspaceScopeRec = g_workspace.get(i).unwrap_or(WorkspaceScopeRec { kind: "", path: "", access: "" })
+                    if !controls_has_scope(c.workspace, want) then
+                        break false
+                    end
+                    continue(i + 1u64)
+                end
+            end
+        end
+    end
+end
+
+export pure fn model_usage_fits(u_tokens: Int64, u_spend: Int64, b_tokens: Int64, b_spend: Int64) -> Bool
+    u_tokens >= 0i64 && u_spend >= 0i64 && u_tokens <= b_tokens && u_spend <= b_spend
+end
+
+pure fn find_model_limit(models: Seq<ModelLimitRec, 0, 1024>, target: Utf8<0, 4096>) -> Option<ModelLimitRec>
+    let n: UInt64 = models.len()
+    repeat max_iters 1025 with i: UInt64 = 0u64
+        if i >= n then
+            break None<ModelLimitRec>
+        end
+        let m: ModelLimitRec = models.get(i).unwrap_or(ModelLimitRec { model: "", max_tokens: 0i64, max_spend_micros: 0i64 })
+        if str_eq(m.model, target) then
+            break Some(m)
+        end
+        continue(i + 1u64)
+    end
+end
+
+export pure fn validate_and_charge_model_call(
+    has_grants: Bool,
+    g_models: Seq<ModelLimitRec, 0, 1024>,
+    call_id: Utf8<0, 4096>,
+    model: Utf8<0, 4096>,
+    upper_tokens: Int64,
+    upper_spend: Int64,
+    settled: Bool,
+    actual_tokens: Int64,
+    actual_spend: Int64,
+    used_tokens: Int64,
+    used_spend: Int64
+) -> ModelChargeOutcome
+    if !valid_grant_id(call_id) then
+        ModelChargeOutcome { ok: false, err_code: "invalid_request", message: "invalid call ID", new_used_tokens: 0i64, new_used_spend_micros: 0i64 }
+    else
+        if !has_grants then
+            ModelChargeOutcome { ok: false, err_code: "model_not_granted", message: "model not granted", new_used_tokens: 0i64, new_used_spend_micros: 0i64 }
+        else
+            match find_model_limit(g_models, model)
+                None -> ModelChargeOutcome { ok: false, err_code: "model_not_granted", message: "model not granted", new_used_tokens: 0i64, new_used_spend_micros: 0i64 }
+                Some(limit) -> apply_model_charge_with_limit(limit, upper_tokens, upper_spend, settled, actual_tokens, actual_spend, used_tokens, used_spend)
+            end
+        end
+    end
+end
+
+pure fn apply_model_charge_with_limit(
+    limit: ModelLimitRec,
+    upper_tokens: Int64,
+    upper_spend: Int64,
+    settled: Bool,
+    actual_tokens: Int64,
+    actual_spend: Int64,
+    used_tokens: Int64,
+    used_spend: Int64
+) -> ModelChargeOutcome
+    let upper_neg: Bool = upper_tokens < 0i64 || upper_spend < 0i64
+    let missing_tok: Bool = limit.max_tokens > 0i64 && upper_tokens == 0i64
+    let missing_spend: Bool = limit.max_spend_micros > 0i64 && upper_spend == 0i64
+    if upper_neg || missing_tok || missing_spend then
+        ModelChargeOutcome { ok: false, err_code: "invalid_request", message: "positive pre-call bound required for each capped dimension", new_used_tokens: 0i64, new_used_spend_micros: 0i64 }
+    else
+        let settle_invalid: Bool = !model_usage_fits(actual_tokens, actual_spend, upper_tokens, upper_spend) || (!settled && (actual_tokens != 0i64 || actual_spend != 0i64))
+        if settle_invalid then
+            ModelChargeOutcome { ok: false, err_code: "invalid_request", message: "invalid settlement", new_used_tokens: 0i64, new_used_spend_micros: 0i64 }
+        else
+            if (limit.max_tokens > 0i64 && upper_tokens > limit.max_tokens) || (limit.max_spend_micros > 0i64 && upper_spend > limit.max_spend_micros) then
+                ModelChargeOutcome { ok: false, err_code: "budget_exceeded", message: "budget exceeded", new_used_tokens: 0i64, new_used_spend_micros: 0i64 }
+            else
+                let amt_tokens: Int64 = if settled then actual_tokens else upper_tokens end
+                let amt_spend: Int64 = if settled then actual_spend else upper_spend end
+                let next_tok: (Bool, Int64) = add_i64_safe(used_tokens, amt_tokens)
+                let next_spend: (Bool, Int64) = add_i64_safe(used_spend, amt_spend)
+                if !next_tok.0 || !next_spend.0 then
+                    ModelChargeOutcome { ok: false, err_code: "overflow", message: "overflow", new_used_tokens: 0i64, new_used_spend_micros: 0i64 }
+                else
+                    if (limit.max_tokens > 0i64 && next_tok.1 > limit.max_tokens) || (limit.max_spend_micros > 0i64 && next_spend.1 > limit.max_spend_micros) then
+                        ModelChargeOutcome { ok: false, err_code: "budget_exceeded", message: "budget exceeded", new_used_tokens: 0i64, new_used_spend_micros: 0i64 }
+                    else
+                        ModelChargeOutcome { ok: true, err_code: "", message: "", new_used_tokens: next_tok.1, new_used_spend_micros: next_spend.1 }
+                    end
+                end
+            end
+        end
+    end
+end
+
+export pure fn compute_settle_model_call(
+    already_settled: Bool,
+    settled_tokens: Int64,
+    settled_spend: Int64,
+    upper_tokens: Int64,
+    upper_spend: Int64,
+    actual_tokens: Int64,
+    actual_spend: Int64,
+    used_tokens: Int64,
+    used_spend: Int64
+) -> ModelChargeOutcome
+    if already_settled then
+        if settled_tokens != actual_tokens || settled_spend != actual_spend then
+            ModelChargeOutcome { ok: false, err_code: "request_conflict", message: "conflicting settlement", new_used_tokens: used_tokens, new_used_spend_micros: used_spend }
+        else
+            ModelChargeOutcome { ok: true, err_code: "noop", message: "", new_used_tokens: used_tokens, new_used_spend_micros: used_spend }
+        end
+    else
+        if !model_usage_fits(actual_tokens, actual_spend, upper_tokens, upper_spend) then
+            ModelChargeOutcome { ok: false, err_code: "invalid_request", message: "usage outside pre-call bound", new_used_tokens: used_tokens, new_used_spend_micros: used_spend }
+        else
+            let tok_delta: Int64 = upper_tokens - actual_tokens
+            let spend_delta: Int64 = upper_spend - actual_spend
+            ModelChargeOutcome { ok: true, err_code: "", message: "", new_used_tokens: used_tokens - tok_delta, new_used_spend_micros: used_spend - spend_delta }
+        end
+    end
+end
+
+export pure fn check_grants_roundtrip() -> Bool
+    let m1: ModelLimitRec = ModelLimitRec { model: "zeta", max_tokens: 100i64, max_spend_micros: 0i64 }
+    let m2: ModelLimitRec = ModelLimitRec { model: "alpha", max_tokens: 50i64, max_spend_micros: 200i64 }
+    let s1: WorkspaceScopeRec = WorkspaceScopeRec { kind: "repo", path: "/srv/work/sub", access: "read" }
+    let s2: WorkspaceScopeRec = WorkspaceScopeRec { kind: "directory", path: "/srv/other", access: "read_write" }
+    let norm: NormalizeGrantsOutcome = normalize_grants([m1, m2], [s1, s2])
+    let overlap: NormalizeGrantsOutcome = normalize_grants([m2], [WorkspaceScopeRec { kind: "directory", path: "/srv", access: "read" }, s1])
+    let c_ok: ControlsRec = ControlsRec { cpu: true, memory: true, model_gate: true, workspace_isolation: true, models: [ModelLimitRec { model: "alpha", max_tokens: 100i64, max_spend_micros: 500i64 }], workspace: [WorkspaceScopeRec { kind: "directory", path: "/srv/work", access: "read_write" }] }
+    let cm_ok: Bool = controls_match(true, c_ok, true, [m2], [WorkspaceScopeRec { kind: "directory", path: "/srv/work/sub", access: "read" }], 100i64, 64i64)
+    let cm_repo: Bool = controls_match(true, c_ok, true, [m2], [WorkspaceScopeRec { kind: "repo", path: "/srv/work/sub", access: "read" }], 100i64, 64i64)
+    norm.ok && !overlap.ok && valid_grant_id("gpt-5") && !valid_grant_id("gpt-*") && valid_workspace_path("/a/b") && !valid_workspace_path("/a/../b") && cm_ok && !cm_repo
+end
+
+export pure fn check_model_gate_ops() -> Bool
+    let m: ModelLimitRec = ModelLimitRec { model: "m1", max_tokens: 1000i64, max_spend_micros: 5000i64 }
+    let ch1: ModelChargeOutcome = validate_and_charge_model_call(true, [m], "call-1", "m1", 400i64, 2000i64, false, 0i64, 0i64, 100i64, 500i64)
+    let st1: ModelChargeOutcome = compute_settle_model_call(false, 0i64, 0i64, 400i64, 2000i64, 150i64, 700i64, ch1.new_used_tokens, ch1.new_used_spend_micros)
+    let st_dup: ModelChargeOutcome = compute_settle_model_call(true, 150i64, 700i64, 400i64, 2000i64, 200i64, 700i64, st1.new_used_tokens, st1.new_used_spend_micros)
+    let bad_id: ModelChargeOutcome = validate_and_charge_model_call(true, [m], "bad id", "m1", 10i64, 10i64, false, 0i64, 0i64, 0i64, 0i64)
+    ch1.ok && ch1.new_used_tokens == 500i64 && ch1.new_used_spend_micros == 2500i64 && st1.ok && st1.new_used_tokens == 250i64 && st1.new_used_spend_micros == 1200i64 && !st_dup.ok && str_eq(st_dup.err_code, "request_conflict") && !bad_id.ok
+end

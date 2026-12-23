@@ -3,6 +3,8 @@ package fabrica
 import (
 	"encoding/json"
 	"io"
+
+	"github.com/WillBeebe/fabrica/internal/fariarith"
 )
 
 const (
@@ -35,11 +37,15 @@ func NewReport(status ReportStatus, summary string, result any) Report {
 	if result == nil {
 		result = map[string]any{}
 	}
+	env, err := fariarith.TryNewReportEnvelope(string(status), summary)
+	if err != nil {
+		return Report{Schema: ReportSchema, Project: ProjectName, Status: status, Summary: summary, Result: result}
+	}
 	return Report{
-		Schema:  ReportSchema,
-		Project: ProjectName,
-		Status:  status,
-		Summary: summary,
+		Schema:  env.Schema,
+		Project: env.Project,
+		Status:  ReportStatus(env.Status),
+		Summary: env.Summary,
 		Result:  result,
 	}
 }

@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 	"time"
+
+	"github.com/WillBeebe/fabrica/internal/fariarith"
+	"github.com/WillBeebe/fabrica/internal/faristate"
 )
 
 // TraceAction identifies a single step in a JSON request trace.
@@ -173,7 +175,6 @@ func decodeStrictJSON(r io.Reader, dst any) error {
 	if err := dec.Decode(dst); err != nil {
 		return err
 	}
-	// Ensure no trailing garbage or second JSON document.
 	var trailing any
 	if err := dec.Decode(&trailing); err != io.EOF {
 		return errors.New("unexpected trailing JSON data")
@@ -183,68 +184,43 @@ func decodeStrictJSON(r io.Reader, dst any) error {
 
 // ValidateTrace validates trace structure and monotonic timestamp ordering.
 func ValidateTrace(tr Trace) error {
-	if !tr.DefaultPacking.Valid() {
-		return fmt.Errorf("%w: unsupported trace default_packing %q", ErrInvalidRequest, tr.DefaultPacking)
-	}
-	if len(tr.Events) == 0 {
-		return fmt.Errorf("%w: trace must contain at least one event", ErrInvalidRequest)
-	}
-	var prevSec int64
+	inputs := make([]faristate.TraceEventInput, len(tr.Events))
+	var reqErrs []error
 	for i, ev := range tr.Events {
-		if ev.AtSec < 0 {
-			return fmt.Errorf("%w: event[%d].at_sec must be non-negative", ErrInvalidRequest, i)
-		}
-		if i > 0 && ev.AtSec < prevSec {
-			return fmt.Errorf("%w: event[%d].at_sec (%d) precedes previous event (%d)", ErrInvalidRequest, i, ev.AtSec, prevSec)
-		}
-		if ev.AtSec > 0 {
-			if _, err := durationFromSeconds(ev.AtSec); err != nil {
-				return fmt.Errorf("%w: event[%d].at_sec overflows duration", err, i)
+		var rErr error
+		reqValid := true
+		reqErrMsg := ""
+		if ev.Action == ActionReserve && ev.Request != nil {
+			rErr = ValidateReserveRequest(*ev.Request)
+			if rErr != nil {
+				reqValid = false
+				reqErrMsg = rErr.Error()
 			}
 		}
-		prevSec = ev.AtSec
-
-		switch ev.Action {
-		case ActionReserve:
-			if ev.Request == nil {
-				return fmt.Errorf("%w: event[%d] reserve requires request object", ErrInvalidRequest, i)
-			}
-			if err := ValidateReserveRequest(*ev.Request); err != nil {
-				return fmt.Errorf("event[%d] invalid reserve request: %w", i, err)
-			}
-		case ActionExtend:
-			hasResID := ev.ReservationID != ""
-			hasReqID := ev.RequestID != ""
-			if hasResID == hasReqID {
-				return fmt.Errorf("%w: event[%d] extend must specify exactly one of reservation_id or request_id", ErrInvalidRequest, i)
-			}
-			if _, err := durationFromSeconds(ev.ExtendSeconds); err != nil {
-				return fmt.Errorf("%w: event[%d] extend_seconds must be positive", err, i)
-			}
-		case ActionCordon, ActionUncordon:
-			if strings.TrimSpace(ev.MachineID) == "" || ev.MachineID != strings.TrimSpace(ev.MachineID) {
-				return fmt.Errorf("%w: event[%d] %s requires valid machine_id", ErrInvalidRequest, i, ev.Action)
-			}
-		case ActionRelease:
-			hasResID := ev.ReservationID != ""
-			hasReqID := ev.RequestID != ""
-			if !hasResID && !hasReqID {
-				return fmt.Errorf("%w: event[%d] release requires reservation_id or request_id", ErrInvalidRequest, i)
-			}
-			if hasResID && hasReqID {
-				return fmt.Errorf("%w: event[%d] release must specify exactly one of reservation_id or request_id, not both", ErrInvalidRequest, i)
-			}
-			if hasResID && (strings.TrimSpace(ev.ReservationID) == "" || ev.ReservationID != strings.TrimSpace(ev.ReservationID)) {
-				return fmt.Errorf("%w: event[%d] release reservation_id must be non-empty without surrounding whitespace", ErrInvalidRequest, i)
-			}
-			if hasReqID && (strings.TrimSpace(ev.RequestID) == "" || ev.RequestID != strings.TrimSpace(ev.RequestID)) {
-				return fmt.Errorf("%w: event[%d] release request_id must be non-empty without surrounding whitespace", ErrInvalidRequest, i)
-			}
-		case ActionExpire, ActionSnapshot:
-			// No extra fields required.
-		default:
-			return fmt.Errorf("%w: event[%d] unsupported action %q", ErrInvalidRequest, i, ev.Action)
+		reqErrs = append(reqErrs, rErr)
+		inputs[i] = faristate.TraceEventInput{
+			AtSec:         ev.AtSec,
+			Action:        string(ev.Action),
+			HasRequest:    ev.Request != nil,
+			RequestValid:  reqValid,
+			RequestErr:    reqErrMsg,
+			ReservationId: ev.ReservationID,
+			RequestId:     ev.RequestID,
+			ExtendSeconds: ev.ExtendSeconds,
+			MachineId:     ev.MachineID,
 		}
+	}
+	out, err := faristate.TryValidateTrace(string(tr.DefaultPacking), inputs)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidRequest, err)
+	}
+	if !out.Ok {
+		for _, rErr := range reqErrs {
+			if rErr != nil && rErr.Error() == out.Message {
+				return fmt.Errorf("invalid reserve request: %w", rErr)
+			}
+		}
+		return mapSchedErr(out.ErrCode, out.Message, ErrInvalidRequest)
 	}
 	return nil
 }
@@ -413,69 +389,85 @@ func RunTrace(inv Inventory, tr Trace) (*TraceResult, error) {
 }
 
 func updatePeakAndInvariants(m *TraceMetrics, snap Snapshot) {
-	if snap.UsedCPUMilli > m.Peak.CPUMilli {
-		m.Peak.CPUMilli = snap.UsedCPUMilli
-	}
-	if snap.UsedMemoryMiB > m.Peak.MemoryMiB {
-		m.Peak.MemoryMiB = snap.UsedMemoryMiB
-	}
-	if snap.UsedAccelerators > m.Peak.Accelerators {
-		m.Peak.Accelerators = snap.UsedAccelerators
-	}
-	if snap.ActiveReservations > m.Peak.ActiveReservations {
-		m.Peak.ActiveReservations = snap.ActiveReservations
-	}
-	for _, ms := range snap.Machines {
-		if ms.CPUMilliUsed < 0 || ms.CPUMilliUsed > ms.CPUMilliTotal ||
-			ms.MemoryMiBUsed < 0 || ms.MemoryMiBUsed > ms.MemoryMiBTotal {
-			m.OvercommitDetected = true
+	machs := make([]faristate.SnapshotMachineMetric, len(snap.Machines))
+	for i, ms := range snap.Machines {
+		accels := make([]faristate.SnapshotAccelMetric, len(ms.Accelerators))
+		for j, as := range ms.Accelerators {
+			accels[j] = faristate.SnapshotAccelMetric{Used: as.Used, Total: as.Total}
 		}
-		for _, as := range ms.Accelerators {
-			if as.Used < 0 || as.Used > as.Total {
-				m.OvercommitDetected = true
-			}
+		machs[i] = faristate.SnapshotMachineMetric{
+			CpuUsed:  ms.CPUMilliUsed,
+			CpuTotal: ms.CPUMilliTotal,
+			MemUsed:  ms.MemoryMiBUsed,
+			MemTotal: ms.MemoryMiBTotal,
+			Accels:   accels,
 		}
 	}
+	in := faristate.TraceMetricsRec{
+		EventsProcessed:        int64(m.EventsProcessed),
+		Granted:                int64(m.Granted),
+		Replayed:               int64(m.Replayed),
+		Denied:                 int64(m.Denied),
+		Conflicts:              int64(m.Conflicts),
+		Released:               int64(m.Released),
+		Expired:                int64(m.Expired),
+		TotalSpent:             m.TotalSpent,
+		OvercommitDetected:     m.OvercommitDetected,
+		PeakCpuMilli:           m.Peak.CPUMilli,
+		PeakMemoryMib:          m.Peak.MemoryMiB,
+		PeakAccelerators:       m.Peak.Accelerators,
+		PeakActiveReservations: int64(m.Peak.ActiveReservations),
+	}
+	out := faristate.UpdatePeakAndInvariants(
+		in, snap.UsedCPUMilli, snap.UsedMemoryMiB, snap.UsedAccelerators, int64(snap.ActiveReservations), machs,
+	)
+	m.OvercommitDetected = out.OvercommitDetected
+	m.Peak.CPUMilli = out.PeakCpuMilli
+	m.Peak.MemoryMiB = out.PeakMemoryMib
+	m.Peak.Accelerators = out.PeakAccelerators
+	m.Peak.ActiveReservations = int(out.PeakActiveReservations)
 }
 
 // ErrorCode maps a fabrica sentinel error to a stable machine-readable code.
 func ErrorCode(err error) string {
+	var tag string
 	switch {
 	case err == nil:
-		return ""
+		tag = ""
 	case errors.Is(err, ErrInvalidInventory):
-		return "invalid_inventory"
+		tag = "invalid_inventory"
 	case errors.Is(err, ErrInvalidRequest):
-		return "invalid_request"
+		tag = "invalid_request"
 	case errors.Is(err, ErrRequestConflict):
-		return "request_conflict"
+		tag = "request_conflict"
 	case errors.Is(err, ErrNoMatchingMachine):
-		return "no_matching_machine"
+		tag = "no_matching_machine"
 	case errors.Is(err, ErrInsufficientCapacity):
-		return "insufficient_capacity"
+		tag = "insufficient_capacity"
 	case errors.Is(err, ErrBudgetExceeded):
-		return "budget_exceeded"
+		tag = "budget_exceeded"
 	case errors.Is(err, ErrOverflow):
-		return "overflow"
+		tag = "overflow"
 	case errors.Is(err, ErrNotFound):
-		return "not_found"
+		tag = "not_found"
 	case errors.Is(err, ErrAlreadyReleased):
-		return "already_released"
+		tag = "already_released"
 	case errors.Is(err, ErrAlreadyExpired):
-		return "already_expired"
+		tag = "already_expired"
 	case errors.Is(err, ErrAlreadyPreempted):
-		return "already_preempted"
+		tag = "already_preempted"
 	case errors.Is(err, ErrFenced):
-		return "fenced"
+		tag = "fenced"
 	case errors.Is(err, ErrCorruptState):
-		return "corrupt_state"
+		tag = "corrupt_state"
 	case errors.Is(err, ErrMachineBusy):
-		return "machine_busy"
+		tag = "machine_busy"
 	case errors.Is(err, ErrPersistenceUnsupported):
-		return "persistence_unsupported"
+		tag = "persistence_unsupported"
 	default:
-		return "error"
+		tag = "error"
 	}
+	return fariarith.ErrorCodeStr(tag)
 }
 
 // DemoScenario returns a self-contained offline Inventory and Trace that
@@ -483,185 +475,89 @@ func ErrorCode(err error) string {
 // deterministic accelerator-preserving packing, early release with refund,
 // and capacity reuse immediately after expiry.
 func DemoScenario() (Inventory, Trace) {
-	start := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	spec := faristate.DemoScenarioSpec_2()
+	start := time.Date(int(spec.StartYear), time.Month(spec.StartMonth), int(spec.StartDay), int(spec.StartHour), 0, 0, 0, time.UTC)
 
-	inv := Inventory{
-		DefaultPacking: PackingBestFit,
-		TotalBudget:    5000,
-		OwnerBudgets: map[string]int64{
-			"job-alpha": 1500,
-			"job-beta":  1500,
-			"job-gamma": 600,
-		},
-		Machines: []Machine{
-			{
-				ID: "workstation-gpu-01",
-				Labels: map[string]string{
-					"zone": "local-lab",
-					"arch": "amd64",
-					"tier": "gpu",
-				},
-				CPUMilli:  8000,
-				MemoryMiB: 32768,
-				Accelerators: []Accelerator{
-					{Model: "nvidia-l4", Count: 1, VRAMMiB: 24576},
-				},
-				Cost: CostModel{
-					BasePerSec:         1,
-					CPUCorePerSec:      1,
-					MemoryGiBPerSec:    0,
-					AccelPerUnitPerSec: map[string]int64{"nvidia-l4": 10},
-				},
-			},
-			{
-				ID: "studio-unified-02",
-				Labels: map[string]string{
-					"zone": "local-lab",
-					"arch": "arm64",
-					"tier": "unified",
-				},
-				CPUMilli:  12000,
-				MemoryMiB: 65536,
-				Accelerators: []Accelerator{
-					{Model: "apple-m4-max", Count: 1, VRAMMiB: 49152},
-				},
-				Cost: CostModel{
-					BasePerSec:         1,
-					CPUCorePerSec:      1,
-					MemoryGiBPerSec:    0,
-					AccelPerUnitPerSec: map[string]int64{"apple-m4-max": 8},
-				},
-			},
-			{
-				ID: "mini-cpu-03",
-				Labels: map[string]string{
-					"zone": "local-lab",
-					"arch": "arm64",
-					"tier": "cpu",
-				},
-				CPUMilli:  4000,
-				MemoryMiB: 16384,
-				Cost: CostModel{
-					BasePerSec:      1,
-					CPUCorePerSec:   1,
-					MemoryGiBPerSec: 0,
-				},
-			},
-		},
+	budgets := make(map[string]int64, len(spec.OwnerBudgets))
+	for _, ob := range spec.OwnerBudgets {
+		budgets[ob.Model] = ob.Rate
 	}
-
-	trace := Trace{
-		Name:        "local-competing-jobs-demo",
-		Description: "Two competing jobs contend for a single nvidia-l4 GPU; capacity is safely reused after expiry.",
-		StartTime:   &start,
-		Events: []TraceEvent{
-			{
-				AtSec:  0,
-				Action: ActionReserve,
-				Note:   "job-alpha claims the sole nvidia-l4 GPU for 60s",
-				Request: &ReserveRequest{
-					RequestID:       "req-alpha-gpu-1",
-					Owner:           "job-alpha",
-					CPUMilli:        4000,
-					MemoryMiB:       8192,
-					DurationSeconds: 60,
-					MaxBudget:       1000,
-					RequiredLabels:  map[string]string{"zone": "local-lab"},
-					Accelerators: []AcceleratorRequirement{
-						{Model: "nvidia-l4", Count: 1, MinVRAMMiB: 16384},
-					},
-				},
+	machines := make([]Machine, len(spec.Machines))
+	for i, ms := range spec.Machines {
+		labels := make(map[string]string, len(ms.Labels))
+		for _, kv := range ms.Labels {
+			labels[kv.K] = kv.V
+		}
+		var accels []Accelerator
+		if len(ms.Accelerators) > 0 {
+			accels = make([]Accelerator, len(ms.Accelerators))
+			for j, a := range ms.Accelerators {
+				accels[j] = Accelerator{Model: a.Model, Count: a.Count, VRAMMiB: a.VramMib}
+			}
+		}
+		var rates map[string]int64
+		if len(ms.AccelRates) > 0 {
+			rates = make(map[string]int64, len(ms.AccelRates))
+			for _, ar := range ms.AccelRates {
+				rates[ar.Model] = ar.Rate
+			}
+		}
+		machines[i] = Machine{
+			ID:           ms.Id,
+			Labels:       labels,
+			CPUMilli:     ms.CpuMilli,
+			MemoryMiB:    ms.MemoryMib,
+			Accelerators: accels,
+			Cost: CostModel{
+				BasePerSec:         ms.BasePerSec,
+				CPUCorePerSec:      ms.CpuCorePerSec,
+				MemoryGiBPerSec:    ms.MemoryGibPerSec,
+				AccelPerUnitPerSec: rates,
 			},
-			{
-				AtSec:  5,
-				Action: ActionReserve,
-				Note:   "job-alpha safely retries identical request_id (idempotent replay)",
-				Request: &ReserveRequest{
-					RequestID:       "req-alpha-gpu-1",
-					Owner:           "job-alpha",
-					CPUMilli:        4000,
-					MemoryMiB:       8192,
-					DurationSeconds: 60,
-					MaxBudget:       1000,
-					RequiredLabels:  map[string]string{"zone": "local-lab"},
-					Accelerators: []AcceleratorRequirement{
-						{Model: "nvidia-l4", Count: 1, MinVRAMMiB: 16384},
-					},
-				},
-			},
-			{
-				AtSec:  10,
-				Action: ActionReserve,
-				Note:   "reusing req-alpha-gpu-1 with larger CPU fails with conflict",
-				Request: &ReserveRequest{
-					RequestID:       "req-alpha-gpu-1",
-					Owner:           "job-alpha",
-					CPUMilli:        6000,
-					MemoryMiB:       8192,
-					DurationSeconds: 60,
-					MaxBudget:       1000,
-					RequiredLabels:  map[string]string{"zone": "local-lab"},
-					Accelerators: []AcceleratorRequirement{
-						{Model: "nvidia-l4", Count: 1, MinVRAMMiB: 16384},
-					},
-				},
-			},
-			{
-				AtSec:  15,
-				Action: ActionReserve,
-				Note:   "competing job-beta requests nvidia-l4 while held by job-alpha; overcommit prevented",
-				Request: &ReserveRequest{
-					RequestID:       "req-beta-gpu-1",
-					Owner:           "job-beta",
-					CPUMilli:        4000,
-					MemoryMiB:       16384,
-					DurationSeconds: 45,
-					MaxBudget:       900,
-					RequiredLabels:  map[string]string{"zone": "local-lab"},
-					Accelerators: []AcceleratorRequirement{
-						{Model: "nvidia-l4", Count: 1},
-					},
-				},
-			},
-			{
-				AtSec:  20,
-				Action: ActionReserve,
-				Note:   "CPU-only arm64 job-gamma packs onto mini-cpu-03 without stranding idle accelerators",
-				Request: &ReserveRequest{
-					RequestID:       "req-gamma-cpu-1",
-					Owner:           "job-gamma",
-					CPUMilli:        2000,
-					MemoryMiB:       4096,
-					DurationSeconds: 40,
-					MaxBudget:       300,
-					RequiredLabels:  map[string]string{"zone": "local-lab", "arch": "arm64"},
-				},
-			},
-			{
-				AtSec:     30,
-				Action:    ActionRelease,
-				Note:      "job-gamma finishes early and releases capacity with pro-rata credit refund",
-				RequestID: "req-gamma-cpu-1",
-			},
-			{
-				AtSec:  60,
-				Action: ActionReserve,
-				Note:   "job-alpha lease expires at t=60s; competing job-beta reuses freed nvidia-l4 capacity",
-				Request: &ReserveRequest{
-					RequestID:       "req-beta-gpu-1",
-					Owner:           "job-beta",
-					CPUMilli:        4000,
-					MemoryMiB:       16384,
-					DurationSeconds: 45,
-					MaxBudget:       900,
-					RequiredLabels:  map[string]string{"zone": "local-lab"},
-					Accelerators: []AcceleratorRequirement{
-						{Model: "nvidia-l4", Count: 1},
-					},
-				},
-			},
-		},
+		}
 	}
-
-	return inv, trace
+	events := make([]TraceEvent, len(spec.Events))
+	for i, es := range spec.Events {
+		ev := TraceEvent{
+			AtSec:     es.AtSec,
+			Action:    TraceAction(es.Action),
+			Note:      es.Note,
+			RequestID: es.TargetRequestId,
+		}
+		if es.HasRequest {
+			labels := make(map[string]string, len(es.RequiredLabels))
+			for _, kv := range es.RequiredLabels {
+				labels[kv.K] = kv.V
+			}
+			var areqs []AcceleratorRequirement
+			if len(es.Accelerators) > 0 {
+				areqs = make([]AcceleratorRequirement, len(es.Accelerators))
+				for j, ar := range es.Accelerators {
+					areqs[j] = AcceleratorRequirement{Model: ar.Model, Count: ar.Count, MinVRAMMiB: ar.MinVramMib}
+				}
+			}
+			ev.Request = &ReserveRequest{
+				RequestID:       es.RequestId,
+				Owner:           es.Owner,
+				CPUMilli:        es.CpuMilli,
+				MemoryMiB:       es.MemoryMib,
+				DurationSeconds: es.DurationSeconds,
+				MaxBudget:       es.MaxBudget,
+				RequiredLabels:  labels,
+				Accelerators:    areqs,
+			}
+		}
+		events[i] = ev
+	}
+	return Inventory{
+			DefaultPacking: PackingPolicy(spec.DefaultPacking),
+			TotalBudget:    spec.TotalBudget,
+			OwnerBudgets:   budgets,
+			Machines:       machines,
+		}, Trace{
+			Name:        spec.TraceName,
+			Description: spec.TraceDescription,
+			StartTime:   &start,
+			Events:      events,
+		}
 }

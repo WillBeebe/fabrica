@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/WillBeebe/fabrica/internal/faristate"
 )
 
 // StateSchema identifies the canonical persisted scheduler snapshot format.
@@ -102,46 +104,43 @@ func RestoreScheduler(st State, opts ...Option) (*Scheduler, error) {
 }
 
 func (s *Scheduler) restoreFromStateLocked(st State) error {
-	if st.Schema != StateSchema {
-		return fmt.Errorf("%w: unexpected schema %q", ErrCorruptState, st.Schema)
-	}
 	fresh, err := NewScheduler(st.Inventory, WithClock(s.clock), WithMaxRequestHistory(s.maxRequestHistory))
+	invValid := err == nil
+	invErr := ""
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrCorruptState, err)
+		invErr = err.Error()
 	}
-	if st.TotalSpent < 0 {
-		return fmt.Errorf("%w: negative total_spent %d", ErrCorruptState, st.TotalSpent)
-	}
+
+	ownerEntries := make([]faristate.OwnerSpentInput, 0, len(st.OwnerSpent))
 	for owner, spent := range st.OwnerSpent {
-		if strings.TrimSpace(owner) == "" || owner != strings.TrimSpace(owner) || spent < 0 {
-			return fmt.Errorf("%w: invalid owner_spent entry %q=%d", ErrCorruptState, owner, spent)
+		ownerEntries = append(ownerEntries, faristate.OwnerSpentInput{Owner: owner, Spent: spent})
+	}
+
+	var machineInputs []faristate.StateMachineInput
+	if fresh != nil {
+		machineInputs = make([]faristate.StateMachineInput, len(fresh.machineOrder))
+		for i, id := range fresh.machineOrder {
+			m := fresh.machines[id]
+			pools := make([]faristate.StatePoolInput, len(m.accelOrder))
+			for pi, model := range m.accelOrder {
+				pools[pi] = faristate.StatePoolInput{Model: model, Total: m.accels[model].total}
+			}
+			machineInputs[i] = faristate.StateMachineInput{
+				Id:              m.id,
+				CpuTotal:        m.cpuTotal,
+				MemTotal:        m.memTotal,
+				AccelTotalUnits: m.accelTotalUnits,
+				Pools:           pools,
+			}
 		}
 	}
 
-	fresh.nextSeq = st.NextSeq
-	var computedTotal int64
-	computedOwners := make(map[string]int64, len(st.OwnerSpent))
+	clones := make([]Reservation, len(st.Reservations))
+	resInputs := make([]faristate.StateReservationInput, len(st.Reservations))
+	resGrantsByID := make(map[string]*Grants, len(st.Reservations))
 
 	for i := range st.Reservations {
 		r := cloneReservation(&st.Reservations[i])
-		if strings.TrimSpace(r.ID) == "" || r.ID != strings.TrimSpace(r.ID) {
-			return fmt.Errorf("%w: reservation[%d] has empty id", ErrCorruptState, i)
-		}
-		if _, dup := fresh.byID[r.ID]; dup {
-			return fmt.Errorf("%w: duplicate reservation id %q", ErrCorruptState, r.ID)
-		}
-		if r.FenceToken > st.NextSeq {
-			return fmt.Errorf("%w: reservation %q fence_token %d exceeds next_seq %d", ErrCorruptState, r.ID, r.FenceToken, st.NextSeq)
-		}
-		if strings.TrimSpace(r.Owner) == "" || r.Owner != strings.TrimSpace(r.Owner) {
-			return fmt.Errorf("%w: reservation %q has invalid owner %q", ErrCorruptState, r.ID, r.Owner)
-		}
-		if r.CPUMilli < 0 || r.MemoryMiB < 0 || r.Cost < 0 || r.FinalCost < 0 || r.Refunded < 0 || r.MaxBudget < 0 || r.DurationSeconds <= 0 {
-			return fmt.Errorf("%w: reservation %q has invalid numeric field", ErrCorruptState, r.ID)
-		}
-		if r.CreatedAt.IsZero() || !r.ExpiresAt.After(r.CreatedAt) {
-			return fmt.Errorf("%w: reservation %q has invalid lifetime", ErrCorruptState, r.ID)
-		}
 		r.CreatedAt = r.CreatedAt.UTC()
 		r.ExpiresAt = r.ExpiresAt.UTC()
 		if r.ReleasedAt != nil {
@@ -152,165 +151,117 @@ func (s *Scheduler) restoreFromStateLocked(st State) error {
 			t := r.PreemptedAt.UTC()
 			r.PreemptedAt = &t
 		}
-		m, ok := fresh.machines[r.MachineID]
-		if !ok {
-			return fmt.Errorf("%w: reservation %q references unknown machine %q", ErrCorruptState, r.ID, r.MachineID)
+		g, gErr := NormalizeGrants(r.Grants)
+		grantsValid := gErr == nil
+		if grantsValid {
+			r.Grants = g
 		}
-		g, err := NormalizeGrants(r.Grants)
-		if err != nil || (g != nil && r.FenceToken == 0) {
-			return fmt.Errorf("%w: reservation %q has invalid grants or fence", ErrCorruptState, r.ID)
-		}
-		r.Grants = g
-		for id, call := range r.ModelCalls {
-			if err := r.charge(id, call); err != nil {
-				return fmt.Errorf("%w: reservation %q model accounting: %v", ErrCorruptState, r.ID, err)
+		mcValid := true
+		mcErr := ""
+		for cid, call := range r.ModelCalls {
+			if cErr := r.charge(cid, call); cErr != nil {
+				mcValid = false
+				mcErr = cErr.Error()
+				break
 			}
 		}
-		switch r.Status {
-		case StatusActive:
-			if !controlsMatch(m.controls, g, r.CPUMilli, r.MemoryMiB) {
-				return fmt.Errorf("%w: machine %q cannot enforce grants of %q", ErrCorruptState, m.id, r.ID)
+		ctrlMatch := false
+		if fresh != nil {
+			if m, ok := fresh.machines[r.MachineID]; ok {
+				ctrlMatch = controlsMatch(m.controls, r.Grants, r.CPUMilli, r.MemoryMiB)
 			}
-			newCPU, cErr := checkedAddInt64(m.cpuUsed, r.CPUMilli)
-			if cErr != nil || newCPU > m.cpuTotal {
-				return fmt.Errorf("%w: machine %q cpu overcommit restoring %q", ErrCorruptState, m.id, r.ID)
-			}
-			newMem, mErr := checkedAddInt64(m.memUsed, r.MemoryMiB)
-			if mErr != nil || newMem > m.memTotal {
-				return fmt.Errorf("%w: machine %q memory overcommit restoring %q", ErrCorruptState, m.id, r.ID)
-			}
-			m.cpuUsed = newCPU
-			m.memUsed = newMem
-			for _, g := range r.Accelerators {
-				if g.Count <= 0 {
-					return fmt.Errorf("%w: reservation %q has non-positive accelerator grant count", ErrCorruptState, r.ID)
-				}
-				as, exists := m.accels[g.Model]
-				if !exists {
-					return fmt.Errorf("%w: reservation %q references unknown accelerator %q on %q", ErrCorruptState, r.ID, g.Model, m.id)
-				}
-				newUsed, aErr := checkedAddInt64(as.used, g.Count)
-				if aErr != nil || newUsed > as.total {
-					return fmt.Errorf("%w: machine %q accelerator %q overcommit restoring %q", ErrCorruptState, m.id, g.Model, r.ID)
-				}
-				newTot, tErr := checkedAddInt64(m.accelUsedUnits, g.Count)
-				if tErr != nil || newTot > m.accelTotalUnits {
-					return fmt.Errorf("%w: machine %q total accelerator overcommit restoring %q", ErrCorruptState, m.id, r.ID)
-				}
-				if len(g.DeviceIDs) > 0 {
-					if int64(len(g.DeviceIDs)) != g.Count {
-						return fmt.Errorf("%w: reservation %q accelerator %q device_ids length mismatch", ErrCorruptState, r.ID, g.Model)
-					}
+		}
+		accels := make([]faristate.ResAccelGrantInput, len(r.Accelerators))
+		for ai, ag := range r.Accelerators {
+			accels[ai] = faristate.ResAccelGrantInput{Model: ag.Model, Count: ag.Count, DeviceIds: ag.DeviceIDs}
+		}
+		clones[i] = r
+		resGrantsByID[r.ID] = r.Grants
+		resInputs[i] = faristate.StateReservationInput{
+			Id:                  r.ID,
+			RequestId:           r.RequestID,
+			FenceToken:          r.FenceToken,
+			Owner:               r.Owner,
+			MachineId:           r.MachineID,
+			CpuMilli:            r.CPUMilli,
+			MemoryMib:           r.MemoryMiB,
+			Cost:                r.Cost,
+			FinalCost:           r.FinalCost,
+			Refunded:            r.Refunded,
+			MaxBudget:           r.MaxBudget,
+			DurationSeconds:     r.DurationSeconds,
+			CreatedZero:         r.CreatedAt.IsZero(),
+			ExpiresAfterCreated: r.ExpiresAt.After(r.CreatedAt),
+			HasGrants:           r.Grants != nil,
+			GrantsValid:         grantsValid,
+			ModelCallsValid:     mcValid,
+			ModelCallsErr:       mcErr,
+			ControlsMatch:       ctrlMatch,
+			Status:              string(r.Status),
+			HasReleasedAt:       r.ReleasedAt != nil,
+			HasPreemptedAt:      r.PreemptedAt != nil,
+			Accelerators:        accels,
+		}
+	}
+
+	reqInputs := make([]faristate.StateRequestInput, len(st.Requests))
+	for i, rr := range st.Requests {
+		sfx := strings.TrimPrefix(grantFingerprint(resGrantsByID[rr.ReservationID]), ".")
+		reqInputs[i] = faristate.StateRequestInput{
+			RequestId:     rr.RequestID,
+			Fingerprint:   rr.Fingerprint,
+			ReservationId: rr.ReservationID,
+			GrantFpSuffix: sfx,
+		}
+	}
+
+	out, fErr := faristate.TryValidateAndRecomputeState(
+		st.Schema, invValid, invErr, st.NextSeq, st.TotalSpent,
+		ownerEntries, machineInputs, resInputs, reqInputs, st.RequestOrder,
+	)
+	if fErr != nil {
+		return fmt.Errorf("%w: %v", ErrCorruptState, fErr)
+	}
+	if !out.Ok {
+		return fmt.Errorf("%w: %s", ErrCorruptState, out.Message)
+	}
+
+	fresh.nextSeq = st.NextSeq
+	fresh.totalSpent = out.TotalSpent
+	for _, oe := range out.OwnerSpent {
+		fresh.ownerSpent[oe.Owner] = oe.Spent
+	}
+	for i := range clones {
+		r := clones[i]
+		fresh.byID[r.ID] = &r
+		if r.Status == StatusActive {
+			m := fresh.machines[r.MachineID]
+			m.cpuUsed += r.CPUMilli
+			m.memUsed += r.MemoryMiB
+			for _, ag := range r.Accelerators {
+				as := m.accels[ag.Model]
+				as.used += ag.Count
+				m.accelUsedUnits += ag.Count
+				if len(ag.DeviceIDs) > 0 {
 					if as.usedDevices == nil {
-						as.usedDevices = make(map[int64]struct{}, len(g.DeviceIDs))
+						as.usedDevices = make(map[int64]struct{}, len(ag.DeviceIDs))
 					}
-					for _, devID := range g.DeviceIDs {
-						if devID < 0 || devID >= as.total {
-							return fmt.Errorf("%w: reservation %q accelerator %q device_id %d out of range", ErrCorruptState, r.ID, g.Model, devID)
-						}
-						if _, dup := as.usedDevices[devID]; dup {
-							return fmt.Errorf("%w: reservation %q accelerator %q duplicate device_id %d", ErrCorruptState, r.ID, g.Model, devID)
-						}
+					for _, devID := range ag.DeviceIDs {
 						as.usedDevices[devID] = struct{}{}
 					}
 				}
-				as.used = newUsed
-				m.accelUsedUnits = newTot
 			}
 			m.activeCount++
 			fresh.active[r.ID] = &r
-		case StatusReleased:
-			if r.ReleasedAt == nil {
-				return fmt.Errorf("%w: released reservation %q missing released_at", ErrCorruptState, r.ID)
-			}
-		case StatusPreempted:
-			if r.PreemptedAt == nil {
-				return fmt.Errorf("%w: preempted reservation %q missing preempted_at", ErrCorruptState, r.ID)
-			}
-		case StatusExpired:
-		default:
-			return fmt.Errorf("%w: reservation %q has unsupported status %q", ErrCorruptState, r.ID, r.Status)
-		}
-
-		nextTotal, err := checkedAddInt64(computedTotal, r.FinalCost)
-		if err != nil {
-			return fmt.Errorf("%w: total_spent overflow", ErrCorruptState)
-		}
-		computedTotal = nextTotal
-		nextOwner, err := checkedAddInt64(computedOwners[r.Owner], r.FinalCost)
-		if err != nil {
-			return fmt.Errorf("%w: owner_spent overflow for %q", ErrCorruptState, r.Owner)
-		}
-		computedOwners[r.Owner] = nextOwner
-		fresh.byID[r.ID] = &r
-	}
-
-	if computedTotal != st.TotalSpent {
-		return fmt.Errorf("%w: total_spent %d does not match reservation sum %d", ErrCorruptState, st.TotalSpent, computedTotal)
-	}
-	for owner, spent := range st.OwnerSpent {
-		if computedOwners[owner] != spent {
-			return fmt.Errorf("%w: owner_spent[%q]=%d does not match reservation sum %d", ErrCorruptState, owner, spent, computedOwners[owner])
 		}
 	}
-	for owner, spent := range computedOwners {
-		if st.OwnerSpent[owner] != spent {
-			return fmt.Errorf("%w: owner_spent[%q]=%d does not match reservation sum %d", ErrCorruptState, owner, st.OwnerSpent[owner], spent)
-		}
-	}
-	fresh.totalSpent = computedTotal
-	for owner, spent := range computedOwners {
-		if spent != 0 {
-			fresh.ownerSpent[owner] = spent
-		}
-	}
-
-	for i, rr := range st.Requests {
-		if strings.TrimSpace(rr.RequestID) == "" || rr.RequestID != strings.TrimSpace(rr.RequestID) || rr.Fingerprint == "" {
-			return fmt.Errorf("%w: request[%d] missing request_id or fingerprint", ErrCorruptState, i)
-		}
-		if _, dup := fresh.byRequestID[rr.RequestID]; dup {
-			return fmt.Errorf("%w: duplicate request_id %q", ErrCorruptState, rr.RequestID)
-		}
-		r, ok := fresh.byID[rr.ReservationID]
-		if !ok {
-			return fmt.Errorf("%w: request_id %q references unknown reservation %q", ErrCorruptState, rr.RequestID, rr.ReservationID)
-		}
-		_, suffix, _ := strings.Cut(rr.Fingerprint, ".")
-		if r.RequestID != rr.RequestID || strings.TrimPrefix(grantFingerprint(r.Grants), ".") != suffix {
-			return fmt.Errorf("%w: inconsistent request or grants for reservation %q", ErrCorruptState, r.ID)
-		}
+	for _, rr := range st.Requests {
 		fresh.byRequestID[rr.RequestID] = requestRecord{
 			fingerprint:   rr.Fingerprint,
 			reservationID: rr.ReservationID,
 		}
 	}
-	for _, r := range fresh.active {
-		if r.Grants != nil && fresh.byRequestID[r.RequestID].reservationID != r.ID {
-			return fmt.Errorf("%w: active grant %q missing request record", ErrCorruptState, r.ID)
-		}
-	}
-	seenOrder := make(map[string]struct{}, len(fresh.byRequestID))
-	for _, reqID := range st.RequestOrder {
-		if _, exists := fresh.byRequestID[reqID]; !exists {
-			continue
-		}
-		if _, dup := seenOrder[reqID]; dup {
-			continue
-		}
-		seenOrder[reqID] = struct{}{}
-		fresh.requestOrder = append(fresh.requestOrder, reqID)
-	}
-	if len(fresh.requestOrder) < len(fresh.byRequestID) {
-		var missing []string
-		for reqID := range fresh.byRequestID {
-			if _, ok := seenOrder[reqID]; !ok {
-				missing = append(missing, reqID)
-			}
-		}
-		slices.Sort(missing)
-		fresh.requestOrder = append(fresh.requestOrder, missing...)
-	}
+	fresh.requestOrder = out.RequestOrder
 
 	s.defaultPacking = fresh.defaultPacking
 	s.totalBudget = fresh.totalBudget

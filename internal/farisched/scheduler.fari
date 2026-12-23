@@ -1,0 +1,1822 @@
+fari 5
+
+export application farisched
+
+profile
+    name "fabrica_sched"
+    max_loop_steps 8388608
+    max_alloc_bytes 67108864
+    max_call_depth 32
+end
+
+export record KV
+    k: Utf8<0, 4096>
+    v: Utf8<0, 4096>
+end
+
+export record OwnerBudgetEntry
+    owner: Utf8<0, 4096>
+    limit: Int64
+end
+
+export record AccelRateEntry
+    model: Utf8<0, 4096>
+    rate_per_sec: Int64
+end
+
+export record AccelSpec
+    model: Utf8<0, 4096>
+    count: Int64
+    vram_mib: Int64
+end
+
+export record CostModelRec
+    base_per_sec: Int64
+    cpu_core_per_sec: Int64
+    memory_gib_per_sec: Int64
+    accel_rates: Seq<AccelRateEntry, 0, 256>
+end
+
+export record MachineValidateInput
+    id: Utf8<0, 4096>
+    cpu_milli: Int64
+    memory_mib: Int64
+    accelerators: Seq<AccelSpec, 0, 256>
+    cost: CostModelRec
+    controls_valid: Bool
+    controls_err: Utf8<0, 512>
+end
+
+export record ValidateOutcome
+    ok: Bool
+    err_code: Utf8<0, 32>
+    message: Utf8<0, 512>
+    accel_sum: Int64
+end
+
+export record AccelReqInput
+    model: Utf8<0, 4096>
+    count: Int64
+    min_vram_mib: Int64
+end
+
+export record ReserveRequestInput
+    request_id: Utf8<0, 4096>
+    owner: Utf8<0, 4096>
+    cpu_milli: Int64
+    memory_mib: Int64
+    accelerators: Seq<AccelReqInput, 0, 256>
+    has_ttl: Bool
+    ttl_ns: Int64
+    has_duration_sec: Bool
+    duration_seconds: Int64
+    max_budget: Int64
+    packing: Utf8<0, 64>
+    default_packing: Utf8<0, 64>
+    required_labels: Seq<KV, 0, 256>
+    forbidden_labels: Seq<KV, 0, 256>
+    allowed_machines: Seq<Utf8<0, 4096>, 0, 512>
+    excluded_machines: Seq<Utf8<0, 4096>, 0, 512>
+end
+
+export record NormalizedRequestOut
+    ok: Bool
+    err_code: Utf8<0, 32>
+    message: Utf8<0, 512>
+    packing: Utf8<0, 64>
+    ttl_ns: Int64
+    billable_sec: Int64
+    exact_accels: Seq<AccelReqInput, 0, 256>
+    wildcard_accels: Seq<AccelReqInput, 0, 256>
+    total_accel_units: Int64
+    allowed_machines: Seq<Utf8<0, 4096>, 0, 512>
+    excluded_machines: Seq<Utf8<0, 4096>, 0, 512>
+    required_labels: Seq<KV, 0, 256>
+    forbidden_labels: Seq<KV, 0, 256>
+end
+
+export record PoolStateRec
+    model: Utf8<0, 4096>
+    vram_mib: Int64
+    free: Int64
+    rate_per_sec: Int64
+end
+
+export record MachineCandidateInput
+    id: Utf8<0, 4096>
+    cordoned: Bool
+    controls_ok: Bool
+    labels: Seq<KV, 0, 256>
+    cpu_total: Int64
+    cpu_used: Int64
+    mem_total: Int64
+    mem_used: Int64
+    accel_total_units: Int64
+    accel_used_units: Int64
+    pools: Seq<PoolStateRec, 0, 128>
+    base_per_sec: Int64
+    cpu_core_per_sec: Int64
+    memory_gib_per_sec: Int64
+end
+
+export record BudgetState
+    owner_spent: Int64
+    has_owner_limit: Bool
+    owner_limit: Int64
+    total_spent: Int64
+    total_budget: Int64
+    max_budget: Int64
+end
+
+export record AssignedPoolGrant
+    model: Utf8<0, 4096>
+    count: Int64
+    vram_mib: Int64
+end
+
+export record MachineAssignmentOutcome
+    found: Bool
+    saw_overflow: Bool
+    saw_budget_exceeded: Bool
+    cost: Int64
+    assigned_counts: Seq<Int64, 0, 128>
+end
+
+export record SelectCandidateOutcome
+    ok: Bool
+    err_code: Utf8<0, 32>
+    message: Utf8<0, 512>
+    machine_id: Utf8<0, 4096>
+    cost: Int64
+    accel_waste: Int64
+    residual_ppm: UInt64
+    grants: Seq<AssignedPoolGrant, 0, 128>
+end
+
+export record SnapshotMachineInput
+    cpu_total: Int64
+    cpu_used: Int64
+    mem_total: Int64
+    mem_used: Int64
+    accel_total: Int64
+    accel_used: Int64
+end
+
+export record SnapshotTotalsOutcome
+    total_cpu: Int64
+    used_cpu: Int64
+    free_cpu: Int64
+    total_mem: Int64
+    used_mem: Int64
+    free_mem: Int64
+    total_accel: Int64
+    used_accel: Int64
+    free_accel: Int64
+end
+
+export record OwnerBudgetInput
+    owner: Utf8<0, 4096>
+    limit: Int64
+    spent: Int64
+end
+
+export record OwnerBudgetStatusOut
+    owner: Utf8<0, 4096>
+    limit: Int64
+    spent: Int64
+    remaining: Int64
+    unlimited: Bool
+end
+
+record UInt128
+    hi: UInt64
+    lo: UInt64
+end
+
+record DivState
+    step: UInt64
+    r: UInt64
+    q: UInt64
+    lo: UInt64
+end
+
+record WildItem
+    req: AccelReqInput
+    eligible: Seq<UInt64, 0, 128>
+end
+
+record DfsFrame
+    idx: UInt64
+    next_pos: UInt64
+    prev_pos: UInt64
+    cur_cost: Int64
+    cur_overflow: Bool
+    cur_vram: UInt128
+    has_chosen: Bool
+    chosen_pool: UInt64
+    chosen_count: Int64
+    chosen_cost: Int64
+    chosen_vram: UInt128
+end
+
+record DfsState
+    nodes_visited: Int64
+    capacity_feasible: Bool
+    saw_overflow: Bool
+    saw_budget_exceeded: Bool
+    has_best: Bool
+    best_cost: Int64
+    best_vram: UInt128
+    best_assigned: Seq<Int64, 0, 128>
+    assigned: Seq<Int64, 0, 128>
+    pool_free: Seq<Int64, 0, 128>
+    stack: Seq<DfsFrame, 0, 512>
+end
+
+record InvClusterTotals
+    ok: Bool
+    err_code: Utf8<0, 32>
+    message: Utf8<0, 512>
+    cpu: Int64
+    mem: Int64
+    accel: Int64
+end
+
+record NormAccAcc
+    ok: Bool
+    err_code: Utf8<0, 32>
+    message: Utf8<0, 512>
+    seen: Set<Utf8<0, 4096>, 256>
+    exact: Seq<AccelReqInput, 0, 256>
+    wild: Seq<AccelReqInput, 0, 256>
+    total: Int64
+end
+
+record ExactAccSt
+    ok: Bool
+    free: Seq<Int64, 0, 128>
+    assg: Seq<Int64, 0, 128>
+end
+
+record EligBuildSt
+    p: UInt64
+    es: Seq<UInt64, 0, 128>
+end
+
+record SuffixBuildSt
+    idx: Int64
+    cur_sum: Int64
+    cur_ov: Bool
+    out: Seq<(Int64, Bool), 0, 257>
+end
+
+record BaseVramSt
+    pi: UInt64
+    vs: UInt128
+end
+
+record CandLoopSt
+    matched_static: Int64
+    saw_budget: Bool
+    saw_ov: Bool
+    has_best: Bool
+    best: SelectCandidateOutcome
+end
+
+pure fn max_i64() -> Int64
+    9223372036854775807i64
+end
+
+pure fn min_i64() -> Int64
+    -9223372036854775807i64 - 1i64
+end
+
+pure fn max_u64() -> UInt64
+    18446744073709551615u64
+end
+
+pure fn two32() -> UInt64
+    4294967296u64
+end
+
+pure fn ns_per_sec() -> Int64
+    1000000000i64
+end
+
+pure fn max_res_ttl_ns() -> Int64
+    3153600000000000000i64
+end
+
+pure fn add_i64(a: Int64, b: Int64) -> (Bool, Int64)
+    let mx: Int64 = max_i64()
+    let mn: Int64 = min_i64()
+    if b > 0i64 && a > mx - b then
+        (false, 0i64)
+    else
+        if b < 0i64 && a < mn - b then
+            (false, 0i64)
+        else
+            (true, a + b)
+        end
+    end
+end
+
+pure fn mul_nonneg_i64(a: Int64, b: Int64) -> (Bool, Int64)
+    if a < 0i64 || b < 0i64 then
+        (false, 0i64)
+    else
+        if a == 0i64 || b == 0i64 then
+            (true, 0i64)
+        else
+            if a > max_i64() / b then
+                (false, 0i64)
+            else
+                (true, a * b)
+            end
+        end
+    end
+end
+
+pure fn add_u64_carry(a: UInt64, b: UInt64) -> (UInt64, UInt64)
+    let avail: UInt64 = max_u64() - b
+    if a > avail then
+        (a - avail - 1u64, 1u64)
+    else
+        (a + b, 0u64)
+    end
+end
+
+pure fn mul128(a: UInt64, b: UInt64) -> UInt128
+    let base: UInt64 = two32()
+    let a0: UInt64 = a % base
+    let a1: UInt64 = a / base
+    let b0: UInt64 = b % base
+    let b1: UInt64 = b / base
+    let p00: UInt64 = a0 * b0
+    let p01: UInt64 = a0 * b1
+    let p10: UInt64 = a1 * b0
+    let p11: UInt64 = a1 * b1
+    let m1: (UInt64, UInt64) = add_u64_carry(p01, p00 / base)
+    let m2: (UInt64, UInt64) = add_u64_carry(m1.0, p10)
+    let lo: UInt64 = (m2.0 % base) * base + (p00 % base)
+    let hi: UInt64 = p11 + (m2.0 / base) + (m1.1 + m2.1) * base
+    UInt128 { hi: hi, lo: lo }
+end
+
+pure fn add_u128_product(sum: UInt128, count: Int64, vram: Int64) -> UInt128
+    let p: UInt128 = mul128(count as UInt64, vram as UInt64)
+    let l: (UInt64, UInt64) = add_u64_carry(sum.lo, p.lo)
+    let h1: (UInt64, UInt64) = add_u64_carry(sum.hi, p.hi)
+    let h2: (UInt64, UInt64) = add_u64_carry(h1.0, l.1)
+    UInt128 { hi: h2.0, lo: l.0 }
+end
+
+pure fn u128_less(a: UInt128, b: UInt128) -> Bool
+    if a.hi != b.hi then a.hi < b.hi else a.lo < b.lo end
+end
+
+pure fn u128_eq(a: UInt128, b: UInt128) -> Bool
+    a.hi == b.hi && a.lo == b.lo
+end
+
+pure fn div128(hi: UInt64, lo: UInt64, d: UInt64) -> UInt64
+    let top_bit_mask: UInt64 = 9223372036854775808u64
+    repeat max_iters 65 with st: DivState = DivState { step: 0u64, r: hi, q: 0u64, lo: lo }
+        if st.step >= 64u64 then
+            break st.q
+        end
+        let r_msb: Bool = st.r >= top_bit_mask
+        let r_shifted: UInt64 = (if r_msb then st.r - top_bit_mask else st.r) * 2u64
+        let lo_msb: Bool = st.lo >= top_bit_mask
+        let lo_bit: UInt64 = if lo_msb then 1u64 else 0u64 end
+        let next_lo: UInt64 = (if lo_msb then st.lo - top_bit_mask else st.lo) * 2u64
+        let r_next: UInt64 = r_shifted + lo_bit
+        let q_shifted: UInt64 = st.q * 2u64
+        let pair: (UInt64, UInt64) = if r_msb then
+            (r_next + (max_u64() - d + 1u64), q_shifted + 1u64)
+        else
+            if r_next >= d then
+                (r_next - d, q_shifted + 1u64)
+            else
+                (r_next, q_shifted)
+            end
+        end
+        continue(DivState { step: st.step + 1u64, r: pair.0, q: pair.1, lo: next_lo })
+    end
+end
+
+pure fn ceil_div_mul_i64(a: Int64, b: Int64, denom: Int64) -> (Bool, Int64)
+    if a < 0i64 || b < 0i64 || denom <= 0i64 then
+        (false, 0i64)
+    else
+        if a == 0i64 || b == 0i64 then
+            (true, 0i64)
+        else
+            let prod: UInt128 = mul128(a as UInt64, b as UInt64)
+            let d: UInt64 = denom as UInt64
+            let s_lo: (UInt64, UInt64) = add_u64_carry(prod.lo, d - 1u64)
+            let s_hi: (UInt64, UInt64) = add_u64_carry(prod.hi, s_lo.1)
+            if s_hi.1 != 0u64 || s_hi.0 >= d then
+                (false, 0i64)
+            else
+                let quo: UInt64 = div128(s_hi.0, s_lo.0, d)
+                if quo > (max_i64() as UInt64) then
+                    (false, 0i64)
+                else
+                    (true, quo as Int64)
+                end
+            end
+        end
+    end
+end
+
+pure fn ratio_ppm(part: Int64, total: Int64) -> UInt64
+    let scale: UInt64 = 1000000u64
+    if total <= 0i64 || part <= 0i64 then
+        0u64
+    else
+        if part >= total then
+            scale
+        else
+            let prod: UInt128 = mul128(part as UInt64, scale)
+            div128(prod.hi, prod.lo, total as UInt64)
+        end
+    end
+end
+
+pure fn str_cmp(a: Utf8<0, 4096>, b: Utf8<0, 4096>) -> Int8
+    let la: UInt64 = a.byte_len()
+    let lb: UInt64 = b.byte_len()
+    let n: UInt64 = if la < lb then la else lb end
+    let d: Int8 = repeat max_iters 4097 with i: UInt64 = 0u64
+        if i >= n then
+            break 0i8
+        end
+        let ba: UInt8 = a.byte_at(i).unwrap_or(0u8)
+        let bb: UInt8 = b.byte_at(i).unwrap_or(0u8)
+        if ba < bb then
+            break -1i8
+        end
+        if ba > bb then
+            break 1i8
+        end
+        continue(i + 1u64)
+    end
+    if d != 0i8 then
+        d
+    else
+        if la < lb then -1i8 else if la > lb then 1i8 else 0i8 end end
+    end
+end
+
+pure fn trimmed_nonempty(s: Utf8<0, 4096>) -> Bool
+    s.byte_len() > 0u64 && str_eq(s.trim(), s)
+end
+
+pure fn packing_valid(p: Utf8<0, 64>) -> Bool
+    str_eq(p, "") || str_eq(p, "best_fit") || str_eq(p, "least_allocated") || str_eq(p, "lowest_cost")
+end
+
+pure fn normalize_packing(p: Utf8<0, 64>) -> Utf8<0, 64>
+    if str_eq(p, "") then "best_fit" else p end
+end
+
+pure fn val_ok(accel_sum: Int64) -> ValidateOutcome
+    ValidateOutcome { ok: true, err_code: "", message: "", accel_sum: accel_sum }
+end
+
+pure fn val_err(code: Utf8<0, 32>, msg: Utf8<0, 512>) -> ValidateOutcome
+    ValidateOutcome { ok: false, err_code: code, message: msg, accel_sum: 0i64 }
+end
+
+pure fn append_i64_128(xs: Seq<Int64, 0, 128>, v: Int64) -> Seq<Int64, 0, 128>
+    let r: Result<Seq<Int64, 0, 128>, Unit> = xs.append(v)
+    match r
+        Ok(s) -> s
+        Err(_) -> xs
+    end
+end
+
+pure fn set_add_256(s: Set<Utf8<0, 4096>, 256>, v: Utf8<0, 4096>) -> Set<Utf8<0, 4096>, 256>
+    let r: Result<Set<Utf8<0, 4096>, 256>, Unit> = s.add(v)
+    match r
+        Ok(ns) -> ns
+        Err(_) -> s
+    end
+end
+
+pure fn set_add_512(s: Set<Utf8<0, 4096>, 512>, v: Utf8<0, 4096>) -> Set<Utf8<0, 4096>, 512>
+    let r: Result<Set<Utf8<0, 4096>, 512>, Unit> = s.add(v)
+    match r
+        Ok(ns) -> ns
+        Err(_) -> s
+    end
+end
+
+pure fn append_acc_256(xs: Seq<AccelReqInput, 0, 256>, v: AccelReqInput) -> Seq<AccelReqInput, 0, 256>
+    let r: Result<Seq<AccelReqInput, 0, 256>, Unit> = xs.append(v)
+    match r
+        Ok(s) -> s
+        Err(_) -> xs
+    end
+end
+
+pure fn append_bool_128(xs: Seq<Bool, 0, 128>, v: Bool) -> Seq<Bool, 0, 128>
+    let r: Result<Seq<Bool, 0, 128>, Unit> = xs.append(v)
+    match r
+        Ok(s) -> s
+        Err(_) -> xs
+    end
+end
+
+pure fn append_u64_128(xs: Seq<UInt64, 0, 128>, v: UInt64) -> Seq<UInt64, 0, 128>
+    let r: Result<Seq<UInt64, 0, 128>, Unit> = xs.append(v)
+    match r
+        Ok(s) -> s
+        Err(_) -> xs
+    end
+end
+
+pure fn append_wild_256(xs: Seq<WildItem, 0, 256>, v: WildItem) -> Seq<WildItem, 0, 256>
+    let r: Result<Seq<WildItem, 0, 256>, Unit> = xs.append(v)
+    match r
+        Ok(s) -> s
+        Err(_) -> xs
+    end
+end
+
+pure fn append_sfx_257(xs: Seq<(Int64, Bool), 0, 257>, v: (Int64, Bool)) -> Seq<(Int64, Bool), 0, 257>
+    let r: Result<Seq<(Int64, Bool), 0, 257>, Unit> = xs.append(v)
+    match r
+        Ok(s) -> s
+        Err(_) -> xs
+    end
+end
+
+pure fn append_grant_128(xs: Seq<AssignedPoolGrant, 0, 128>, v: AssignedPoolGrant) -> Seq<AssignedPoolGrant, 0, 128>
+    let r: Result<Seq<AssignedPoolGrant, 0, 128>, Unit> = xs.append(v)
+    match r
+        Ok(s) -> s
+        Err(_) -> xs
+    end
+end
+
+pure fn seq_set_i64(xs: Seq<Int64, 0, 128>, target_idx: UInt64, val: Int64) -> Seq<Int64, 0, 128>
+    let fin: (Seq<Int64, 0, 128>, UInt64) = fold xs init ([; cap 128], 0u64) max_steps 128 |acc, x|
+        let v: Int64 = if acc.1 == target_idx then val else x end
+        fold_continue((append_i64_128(acc.0, v), acc.1 + 1u64))
+    end
+    fin.0
+end
+
+export pure fn validate_machine(m: MachineValidateInput) -> ValidateOutcome
+    if !m.controls_valid then
+        val_err("invalid_inventory", m.controls_err)
+    else
+        if !trimmed_nonempty(m.id) then
+            val_err("invalid_inventory", "machine has empty or padded id")
+        else
+            if m.cpu_milli < 0i64 || m.memory_mib < 0i64 then
+                val_err("invalid_inventory", "machine has negative cpu_milli or memory_mib")
+            else
+                if m.cost.base_per_sec < 0i64 || m.cost.cpu_core_per_sec < 0i64 || m.cost.memory_gib_per_sec < 0i64 then
+                    val_err("invalid_inventory", "machine has negative cost rate")
+                else
+                    let rates_chk: ValidateOutcome = fold m.cost.accel_rates init val_ok(0i64) max_steps 256 |acc, item|
+                        if !acc.ok then
+                            fold_break(acc)
+                        else
+                            if !trimmed_nonempty(item.model) || item.rate_per_sec < 0i64 then
+                                fold_break(val_err("invalid_inventory", "invalid accelerator cost key or rate"))
+                            else
+                                fold_continue(acc)
+                            end
+                        end
+                    end
+                    if !rates_chk.ok then
+                        rates_chk
+                    else
+                        let init_acc: (ValidateOutcome, Set<Utf8<0, 4096>, 256>, Int64) = (val_ok(0i64), set_new<Utf8<0, 4096>, 256>(), 0i64)
+                        let acc_chk: (ValidateOutcome, Set<Utf8<0, 4096>, 256>, Int64) = fold m.accelerators init init_acc max_steps 256 |st, a|
+                            if !st.0.ok then
+                                fold_break(st)
+                            else
+                                if !trimmed_nonempty(a.model) then
+                                    fold_break((val_err("invalid_inventory", "accelerator has empty or padded model"), st.1, st.2))
+                                else
+                                    if st.1.has(a.model) then
+                                        fold_break((val_err("invalid_inventory", "duplicate accelerator model"), st.1, st.2))
+                                    else
+                                        if a.count <= 0i64 || a.vram_mib < 0i64 then
+                                            fold_break((val_err("invalid_inventory", "invalid accelerator count or vram_mib"), st.1, st.2))
+                                        else
+                                            let sum_p: (Bool, Int64) = add_i64(st.2, a.count)
+                                            if !sum_p.0 then
+                                                fold_break((val_err("overflow", "machine accelerator count sum overflows"), st.1, st.2))
+                                            else
+                                                let ns: Set<Utf8<0, 4096>, 256> = set_add_256(st.1, a.model)
+                                                fold_continue((val_ok(sum_p.1), ns, sum_p.1))
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                        if !acc_chk.0.ok then
+                            acc_chk.0
+                        else
+                            if m.cpu_milli == 0i64 && m.memory_mib == 0i64 && acc_chk.2 == 0i64 then
+                                val_err("invalid_inventory", "machine must advertise positive capacity")
+                            else
+                                val_ok(acc_chk.2)
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+pure fn inv_step_machine(st: (InvClusterTotals, Set<Utf8<0, 4096>, 512>), m: MachineValidateInput) -> (InvClusterTotals, Set<Utf8<0, 4096>, 512>)
+    if !trimmed_nonempty(m.id) then
+        (InvClusterTotals { ok: false, err_code: "invalid_inventory", message: "machine has empty or padded id", cpu: 0i64, mem: 0i64, accel: 0i64 }, st.1)
+    else
+        if st.1.has(m.id) then
+            (InvClusterTotals { ok: false, err_code: "invalid_inventory", message: "duplicate machine id", cpu: 0i64, mem: 0i64, accel: 0i64 }, st.1)
+        else
+            let mv: ValidateOutcome = validate_machine(m)
+            if !mv.ok then
+                (InvClusterTotals { ok: false, err_code: mv.err_code, message: mv.message, cpu: 0i64, mem: 0i64, accel: 0i64 }, st.1)
+            else
+                let c1: (Bool, Int64) = add_i64(st.0.cpu, m.cpu_milli)
+                let c2: (Bool, Int64) = add_i64(st.0.mem, m.memory_mib)
+                let c3: (Bool, Int64) = add_i64(st.0.accel, mv.accel_sum)
+                if !c1.0 || !c2.0 || !c3.0 then
+                    (InvClusterTotals { ok: false, err_code: "overflow", message: "cluster capacity overflows", cpu: 0i64, mem: 0i64, accel: 0i64 }, st.1)
+                else
+                    let ns: Set<Utf8<0, 4096>, 512> = set_add_512(st.1, m.id)
+                    (InvClusterTotals { ok: true, err_code: "", message: "", cpu: c1.1, mem: c2.1, accel: c3.1 }, ns)
+                end
+            end
+        end
+    end
+end
+
+export pure fn validate_inventory(
+    machines: Seq<MachineValidateInput, 0, 512>,
+    default_packing: Utf8<0, 64>,
+    total_budget: Int64,
+    owner_budgets: Seq<OwnerBudgetEntry, 0, 2048>
+) -> ValidateOutcome
+    if machines.len() == 0u64 then
+        val_err("invalid_inventory", "at least one machine is required")
+    else
+        if !packing_valid(default_packing) then
+            val_err("invalid_inventory", "unsupported default_packing")
+        else
+            if total_budget < 0i64 then
+                val_err("invalid_inventory", "total_budget must be non-negative")
+            else
+                let ob_chk: ValidateOutcome = fold owner_budgets init val_ok(0i64) max_steps 2048 |acc, ob|
+                    if !acc.ok then
+                        fold_break(acc)
+                    else
+                        if !trimmed_nonempty(ob.owner) || ob.limit < 0i64 then
+                            fold_break(val_err("invalid_inventory", "invalid owner_budgets entry"))
+                        else
+                            fold_continue(acc)
+                        end
+                    end
+                end
+                if !ob_chk.ok then
+                    ob_chk
+                else
+                    let m_init: (InvClusterTotals, Set<Utf8<0, 4096>, 512>) = (InvClusterTotals { ok: true, err_code: "", message: "", cpu: 0i64, mem: 0i64, accel: 0i64 }, set_new<Utf8<0, 4096>, 512>())
+                    let m_res: (InvClusterTotals, Set<Utf8<0, 4096>, 512>) = fold machines init m_init max_steps 512 |st, m|
+                        if !st.0.ok then
+                            fold_break(st)
+                        else
+                            let nx: (InvClusterTotals, Set<Utf8<0, 4096>, 512>) = inv_step_machine(st, m)
+                            if !nx.0.ok then fold_break(nx) else fold_continue(nx) end
+                        end
+                    end
+                    if !m_res.0.ok then
+                        val_err(m_res.0.err_code, m_res.0.message)
+                    else
+                        val_ok(m_res.0.accel)
+                    end
+                end
+            end
+        end
+    end
+end
+
+pure fn cmp_str_asc(a: Utf8<0, 4096>, b: Utf8<0, 4096>) -> Int8
+    str_cmp(a, b)
+end
+
+pure fn cmp_kv_asc(a: KV, b: KV) -> Int8
+    str_cmp(a.k, b.k)
+end
+
+pure fn cmp_exact_accel(a: AccelReqInput, b: AccelReqInput) -> Int8
+    str_cmp(a.model, b.model)
+end
+
+pure fn cmp_wild_accel(a: AccelReqInput, b: AccelReqInput) -> Int8
+    if a.min_vram_mib != b.min_vram_mib then
+        if a.min_vram_mib > b.min_vram_mib then -1i8 else 1i8 end
+    else
+        if a.count != b.count then
+            if a.count > b.count then -1i8 else 1i8 end
+        else
+            0i8
+        end
+    end
+end
+
+pure fn norm_err(code: Utf8<0, 32>, msg: Utf8<0, 512>) -> NormalizedRequestOut
+    NormalizedRequestOut {
+        ok: false, err_code: code, message: msg, packing: "", ttl_ns: 0i64, billable_sec: 0i64,
+        exact_accels: [], wildcard_accels: [], total_accel_units: 0i64,
+        allowed_machines: [], excluded_machines: [], required_labels: [], forbidden_labels: []
+    }
+end
+
+pure fn duration_ns_from_sec(sec: Int64) -> (Bool, Utf8<0, 32>, Int64)
+    if sec <= 0i64 then
+        (false, "invalid_request", 0i64)
+    else
+        let max_s: Int64 = max_i64() / ns_per_sec()
+        if sec > max_s then
+            (false, "overflow", 0i64)
+        else
+            (true, "", sec * ns_per_sec())
+        end
+    end
+end
+
+pure fn resolve_ttl(has_ttl: Bool, ttl_ns: Int64, has_dur: Bool, dur_sec: Int64) -> (Bool, Utf8<0, 32>, Utf8<0, 512>, Int64, Int64)
+    let unit: Int64 = ns_per_sec()
+    let ttl_out: (Bool, Utf8<0, 32>, Utf8<0, 512>, Int64) = if has_ttl && has_dur then
+        let from_s: (Bool, Utf8<0, 32>, Int64) = duration_ns_from_sec(dur_sec)
+        if !from_s.0 then
+            (false, from_s.1, "invalid duration_seconds", 0i64)
+        else
+            if ttl_ns != from_s.2 then
+                (false, "invalid_request", "conflicting ttl and duration_seconds", 0i64)
+            else
+                (true, "", "", ttl_ns)
+            end
+        end
+    else
+        if has_ttl then
+            if ttl_ns < 0i64 then
+                (false, "invalid_request", "ttl must be positive", 0i64)
+            else
+                (true, "", "", ttl_ns)
+            end
+        else
+            let from_s: (Bool, Utf8<0, 32>, Int64) = duration_ns_from_sec(dur_sec)
+            if !from_s.0 then
+                (false, from_s.1, "duration_seconds must be positive", 0i64)
+            else
+                (true, "", "", from_s.2)
+            end
+        end
+    end
+    if !ttl_out.0 then
+        (false, ttl_out.1, ttl_out.2, 0i64, 0i64)
+    else
+        let resolved_ns: Int64 = ttl_out.3
+        if resolved_ns > max_res_ttl_ns() then
+            (false, "overflow", "reservation ttl exceeds maximum horizon", 0i64, 0i64)
+        else
+            if resolved_ns <= 0i64 then
+                (false, "invalid_request", "ttl must be positive", 0i64, 0i64)
+            else
+                let base_s: Int64 = resolved_ns / unit
+                let ceil_p: (Bool, Int64) = if resolved_ns % unit != 0i64 then add_i64(base_s, 1i64) else (true, base_s) end
+                if !ceil_p.0 then
+                    (false, "overflow", "billable seconds overflow", 0i64, 0i64)
+                else
+                    (true, "", "", resolved_ns, ceil_p.1)
+                end
+            end
+        end
+    end
+end
+
+pure fn validate_and_sort_machine_ids(ids: Seq<Utf8<0, 4096>, 0, 512>, label: Utf8<0, 64>) -> (Bool, Utf8<0, 512>, Seq<Utf8<0, 4096>, 0, 512>)
+    let bad: Bool = fold ids init false max_steps 512 |has_bad, id|
+        if has_bad || !trimmed_nonempty(id) then fold_break(true) else fold_continue(false) end
+    end
+    if bad then
+        (false, label.concat(" contains empty or padded id"), [])
+    else
+        let sorted: Seq<Utf8<0, 4096>, 0, 512> = ids.sort(cmp_str_asc)
+        (true, "", sorted.distinct())
+    end
+end
+
+pure fn norm_acc_err(st: NormAccAcc, code: Utf8<0, 32>, msg: Utf8<0, 512>) -> NormAccAcc
+    NormAccAcc { ok: false, err_code: code, message: msg, seen: st.seen, exact: st.exact, wild: st.wild, total: st.total }
+end
+
+pure fn norm_acc_step(st: NormAccAcc, a: AccelReqInput) -> NormAccAcc
+    if !str_eq(a.model.trim(), a.model) || a.count <= 0i64 || a.min_vram_mib < 0i64 then
+        norm_acc_err(st, "invalid_request", "invalid accelerator requirement")
+    else
+        let next_tot: (Bool, Int64) = add_i64(st.total, a.count)
+        if !next_tot.0 then
+            norm_acc_err(st, "overflow", "requested accelerator count overflows")
+        else
+            if a.model.byte_len() > 0u64 then
+                if st.seen.has(a.model) then
+                    norm_acc_err(st, "invalid_request", "duplicate accelerator model in request")
+                else
+                    let ns: Set<Utf8<0, 4096>, 256> = set_add_256(st.seen, a.model)
+                    let ne: Seq<AccelReqInput, 0, 256> = append_acc_256(st.exact, a)
+                    NormAccAcc { ok: true, err_code: "", message: "", seen: ns, exact: ne, wild: st.wild, total: next_tot.1 }
+                end
+            else
+                let nw: Seq<AccelReqInput, 0, 256> = append_acc_256(st.wild, a)
+                NormAccAcc { ok: true, err_code: "", message: "", seen: st.seen, exact: st.exact, wild: nw, total: next_tot.1 }
+            end
+        end
+    end
+end
+
+export pure fn normalize_request(req: ReserveRequestInput) -> NormalizedRequestOut
+    if !trimmed_nonempty(req.request_id) then
+        norm_err("invalid_request", "request_id must be non-empty without surrounding whitespace")
+    else
+        if !trimmed_nonempty(req.owner) then
+            norm_err("invalid_request", "owner must be non-empty without surrounding whitespace")
+        else
+            if req.cpu_milli < 0i64 || req.memory_mib < 0i64 || req.max_budget < 0i64 then
+                norm_err("invalid_request", "negative numeric request field")
+            else
+                if !packing_valid(req.packing) then
+                    norm_err("invalid_request", "unsupported packing policy")
+                else
+                    let tr: (Bool, Utf8<0, 32>, Utf8<0, 512>, Int64, Int64) = resolve_ttl(req.has_ttl, req.ttl_ns, req.has_duration_sec, req.duration_seconds)
+                    if !tr.0 then
+                        norm_err(tr.1, tr.2)
+                    else
+                        let init_acc: NormAccAcc = NormAccAcc { ok: true, err_code: "", message: "", seen: set_new<Utf8<0, 4096>, 256>(), exact: [; cap 256], wild: [; cap 256], total: 0i64 }
+                        let acc_res: NormAccAcc = fold req.accelerators init init_acc max_steps 256 |st, a|
+                            if !st.ok then
+                                fold_break(st)
+                            else
+                                let nx: NormAccAcc = norm_acc_step(st, a)
+                                if !nx.ok then fold_break(nx) else fold_continue(nx) end
+                            end
+                        end
+                        if !acc_res.ok then
+                            norm_err(acc_res.err_code, acc_res.message)
+                        else
+                            if req.cpu_milli == 0i64 && req.memory_mib == 0i64 && acc_res.total == 0i64 then
+                                norm_err("invalid_request", "request must ask for positive CPU, memory, or accelerators")
+                            else
+                                let am: (Bool, Utf8<0, 512>, Seq<Utf8<0, 4096>, 0, 512>) = validate_and_sort_machine_ids(req.allowed_machines, "allowed_machines")
+                                if !am.0 then
+                                    norm_err("invalid_request", am.1)
+                                else
+                                    let em: (Bool, Utf8<0, 512>, Seq<Utf8<0, 4096>, 0, 512>) = validate_and_sort_machine_ids(req.excluded_machines, "excluded_machines")
+                                    if !em.0 then
+                                        norm_err("invalid_request", em.1)
+                                    else
+                                        let eff_pack: Utf8<0, 64> = if str_eq(req.packing, "") then normalize_packing(req.default_packing) else req.packing end
+                                        NormalizedRequestOut {
+                                            ok: true, err_code: "", message: "",
+                                            packing: eff_pack, ttl_ns: tr.3, billable_sec: tr.4,
+                                            exact_accels: acc_res.exact.sort(cmp_exact_accel),
+                                            wildcard_accels: acc_res.wild.sort(cmp_wild_accel),
+                                            total_accel_units: acc_res.total,
+                                            allowed_machines: am.2, excluded_machines: em.2,
+                                            required_labels: req.required_labels.sort(cmp_kv_asc),
+                                            forbidden_labels: req.forbidden_labels.sort(cmp_kv_asc)
+                                        }
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+export pure fn check_budget(b: BudgetState, cost: Int64) -> (Bool, Bool)
+    if b.max_budget > 0i64 && cost > b.max_budget then
+        (true, false)
+    else
+        let p1: (Bool, Int64) = add_i64(b.owner_spent, cost)
+        let p2: (Bool, Int64) = add_i64(b.total_spent, cost)
+        if !p1.0 || !p2.0 then
+            (false, true)
+        else
+            if b.has_owner_limit && b.owner_limit > 0i64 && p1.1 > b.owner_limit then
+                (true, false)
+            else
+                if b.total_budget > 0i64 && p2.1 > b.total_budget then
+                    (true, false)
+                else
+                    (false, false)
+                end
+            end
+        end
+    end
+end
+
+export pure fn effective_budget_cap(b: BudgetState) -> (Bool, Int64)
+    let c0: (Bool, Int64) = if b.max_budget > 0i64 then (true, b.max_budget) else (false, max_i64()) end
+    let c1: (Bool, Int64) = if b.has_owner_limit && b.owner_limit > 0i64 then
+        let rem: Int64 = b.owner_limit - b.owner_spent
+        if rem < c0.1 then (true, rem) else (true, c0.1) end
+    else
+        c0
+    end
+    if b.total_budget > 0i64 then
+        let rem: Int64 = b.total_budget - b.total_spent
+        if rem < c1.1 then (true, rem) else (true, c1.1) end
+    else
+        c1
+    end
+end
+
+pure fn seq_contains_str(xs: Seq<Utf8<0, 4096>, 0, 512>, target: Utf8<0, 4096>) -> Bool
+    fold xs init false max_steps 512 |found, item|
+        if found || str_eq(item, target) then fold_break(true) else fold_continue(false) end
+    end
+end
+
+pure fn labels_find(labels: Seq<KV, 0, 256>, key: Utf8<0, 4096>) -> Option<Utf8<0, 4096>>
+    fold labels init None<Utf8<0, 4096>> max_steps 256 |_, kv|
+        if str_eq(kv.k, key) then fold_break(Some(kv.v)) else fold_continue(None<Utf8<0, 4096>>) end
+    end
+end
+
+pure fn has_exact_pool(pools: Seq<PoolStateRec, 0, 128>, r: AccelReqInput) -> Bool
+    fold pools init false max_steps 128 |_, p|
+        if str_eq(p.model, r.model) && p.vram_mib >= r.min_vram_mib then fold_break(true) else fold_continue(false) end
+    end
+end
+
+pure fn has_wild_pool(pools: Seq<PoolStateRec, 0, 128>, r: AccelReqInput) -> Bool
+    fold pools init false max_steps 128 |_, p|
+        if p.vram_mib >= r.min_vram_mib then fold_break(true) else fold_continue(false) end
+    end
+end
+
+export pure fn matches_static_constraints(
+    m: MachineCandidateInput,
+    req_labels: Seq<KV, 0, 256>,
+    forbid_labels: Seq<KV, 0, 256>,
+    allowed: Seq<Utf8<0, 4096>, 0, 512>,
+    excluded: Seq<Utf8<0, 4096>, 0, 512>,
+    exact_accels: Seq<AccelReqInput, 0, 256>,
+    wildcard_accels: Seq<AccelReqInput, 0, 256>
+) -> Bool
+    if m.cordoned || !m.controls_ok then
+        false
+    else
+        let allow_ok: Bool = allowed.len() == 0u64 || seq_contains_str(allowed, m.id)
+        let excl_ok: Bool = !seq_contains_str(excluded, m.id)
+        if !allow_ok || !excl_ok then
+            false
+        else
+            let req_ok: Bool = fold req_labels init true max_steps 256 |_, kv|
+                let mv: Option<Utf8<0, 4096>> = labels_find(m.labels, kv.k)
+                let matched: Bool = match mv
+                    Some(v) -> str_eq(v, kv.v)
+                    None -> false
+                end
+                if matched then fold_continue(true) else fold_break(false) end
+            end
+            let forb_ok: Bool = if req_ok then
+                fold forbid_labels init true max_steps 256 |_, kv|
+                    let mv: Option<Utf8<0, 4096>> = labels_find(m.labels, kv.k)
+                    let bad: Bool = match mv
+                        Some(v) -> str_eq(v, kv.v)
+                        None -> false
+                    end
+                    if bad then fold_break(false) else fold_continue(true) end
+                end
+            else
+                false
+            end
+            if !forb_ok then
+                false
+            else
+                let exact_ok: Bool = fold exact_accels init true max_steps 256 |_, r|
+                    if has_exact_pool(m.pools, r) then fold_continue(true) else fold_break(false) end
+                end
+                if !exact_ok then
+                    false
+                else
+                    fold wildcard_accels init true max_steps 256 |_, r|
+                        if has_wild_pool(m.pools, r) then fold_continue(true) else fold_break(false) end
+                    end
+                end
+            end
+        end
+    end
+end
+
+pure fn estimate_pool_cost(
+    base_per_sec: Int64,
+    cpu_core_per_sec: Int64,
+    mem_gib_per_sec: Int64,
+    pools: Seq<PoolStateRec, 0, 128>,
+    assigned: Seq<Int64, 0, 128>,
+    cpu_milli: Int64,
+    mem_mib: Int64,
+    duration_sec: Int64
+) -> (Bool, Int64)
+    if duration_sec == 0i64 then
+        (true, 0i64)
+    else
+        let b: (Bool, Int64) = mul_nonneg_i64(base_per_sec, duration_sec)
+        let cr: (Bool, Int64) = if b.0 then ceil_div_mul_i64(cpu_milli, cpu_core_per_sec, 1000i64) else (false, 0i64) end
+        let cc: (Bool, Int64) = if cr.0 then mul_nonneg_i64(cr.1, duration_sec) else (false, 0i64) end
+        let s1: (Bool, Int64) = if cc.0 then add_i64(b.1, cc.1) else (false, 0i64) end
+        let mr: (Bool, Int64) = if s1.0 then ceil_div_mul_i64(mem_mib, mem_gib_per_sec, 1024i64) else (false, 0i64) end
+        let mc: (Bool, Int64) = if mr.0 then mul_nonneg_i64(mr.1, duration_sec) else (false, 0i64) end
+        let s2: (Bool, Int64) = if mc.0 then add_i64(s1.1, mc.1) else (false, 0i64) end
+        if !s2.0 then
+            (false, 0i64)
+        else
+            let fin: (Bool, Int64, UInt64) = fold assigned init (true, s2.1, 0u64) max_steps 128 |acc, cnt|
+                if !acc.0 then
+                    fold_break(acc)
+                else
+                    if cnt <= 0i64 then
+                        fold_continue((true, acc.1, acc.2 + 1u64))
+                    else
+                        let rate: Int64 = pools.get(acc.2).unwrap_or(PoolStateRec { model: "", vram_mib: 0i64, free: 0i64, rate_per_sec: 0i64 }).rate_per_sec
+                        let ap: (Bool, Int64) = mul_nonneg_i64(cnt, rate)
+                        let ac: (Bool, Int64) = if ap.0 then mul_nonneg_i64(ap.1, duration_sec) else (false, 0i64) end
+                        let s3: (Bool, Int64) = if ac.0 then add_i64(acc.1, ac.1) else (false, 0i64) end
+                        if !s3.0 then
+                            fold_break((false, 0i64, acc.2 + 1u64))
+                        else
+                            fold_continue((true, s3.1, acc.2 + 1u64))
+                        end
+                    end
+                end
+            end
+            (fin.0, fin.1)
+        end
+    end
+end
+
+pure fn counts_lex_greater(a: Seq<Int64, 0, 128>, b: Seq<Int64, 0, 128>) -> Bool
+    let n: UInt64 = a.len()
+    repeat max_iters 129 with i: UInt64 = 0u64
+        if i >= n then
+            break false
+        end
+        let va: Int64 = a.get(i).unwrap_or(0i64)
+        let vb: Int64 = b.get(i).unwrap_or(0i64)
+        if va != vb then
+            break va > vb
+        end
+        continue(i + 1u64)
+    end
+end
+
+pure fn assignment_better(
+    policy: Utf8<0, 64>,
+    a_cost: Int64,
+    a_vram: UInt128,
+    a_counts: Seq<Int64, 0, 128>,
+    b_cost: Int64,
+    b_vram: UInt128,
+    b_counts: Seq<Int64, 0, 128>
+) -> Bool
+    if str_eq(policy, "lowest_cost") then
+        if a_cost != b_cost then
+            a_cost < b_cost
+        else
+            if !u128_eq(a_vram, b_vram) then u128_less(a_vram, b_vram) else counts_lex_greater(a_counts, b_counts) end
+        end
+    else
+        if !u128_eq(a_vram, b_vram) then
+            u128_less(a_vram, b_vram)
+        else
+            if a_cost != b_cost then a_cost < b_cost else counts_lex_greater(a_counts, b_counts) end
+        end
+    end
+end
+
+pure fn cmp_wild_item(a: WildItem, b: WildItem) -> Int8
+    let la: UInt64 = a.eligible.len()
+    let lb: UInt64 = b.eligible.len()
+    if la != lb then
+        if la < lb then -1i8 else 1i8 end
+    else
+        if a.req.min_vram_mib != b.req.min_vram_mib then
+            if a.req.min_vram_mib > b.req.min_vram_mib then -1i8 else 1i8 end
+        else
+            if a.req.count != b.req.count then
+                if a.req.count > b.req.count then -1i8 else 1i8 end
+            else
+                0i8
+            end
+        end
+    end
+end
+
+pure fn same_accel_req(a: AccelReqInput, b: AccelReqInput) -> Bool
+    str_eq(a.model, b.model) && a.count == b.count && a.min_vram_mib == b.min_vram_mib
+end
+
+pure fn find_best_pool_in_item(
+    pools: Seq<UInt64, 0, 128>,
+    pool_free: Seq<Int64, 0, 128>,
+    need_count: Int64,
+    start_pos: UInt64
+) -> Option<UInt64>
+    let np: UInt64 = pools.len()
+    repeat max_iters 129 with pos: UInt64 = start_pos
+        if pos >= np then
+            break None<UInt64>
+        end
+        let p: UInt64 = pools.get(pos).unwrap_or(0u64)
+        if pool_free.get(p).unwrap_or(0i64) >= need_count then
+            break Some(pos)
+        end
+        continue(pos + 1u64)
+    end
+end
+
+pure fn sort_eligible_indices(
+    elig: Seq<UInt64, 0, 128>,
+    pool_vram: Seq<Int64, 0, 128>,
+    pool_unit_cost: Seq<Int64, 0, 128>,
+    pool_unit_ov: Seq<Bool, 0, 128>,
+    packing: Utf8<0, 64>
+) -> Seq<UInt64, 0, 128>
+    elig.sort(fn(a: UInt64, b: UInt64) -> Int8 do
+        let ov_a: Bool = pool_unit_ov.get(a).unwrap_or(false)
+        let ov_b: Bool = pool_unit_ov.get(b).unwrap_or(false)
+        let uc_a: Int64 = pool_unit_cost.get(a).unwrap_or(0i64)
+        let uc_b: Int64 = pool_unit_cost.get(b).unwrap_or(0i64)
+        let vr_a: Int64 = pool_vram.get(a).unwrap_or(0i64)
+        let vr_b: Int64 = pool_vram.get(b).unwrap_or(0i64)
+        if str_eq(packing, "lowest_cost") then
+            if ov_a != ov_b then
+                if !ov_a then -1i8 else 1i8 end
+            else
+                if uc_a != uc_b then
+                    if uc_a < uc_b then -1i8 else 1i8 end
+                else
+                    if vr_a != vr_b then
+                        if vr_a < vr_b then -1i8 else 1i8 end
+                    else
+                        if a < b then -1i8 else if a > b then 1i8 else 0i8 end end
+                    end
+                end
+            end
+        else
+            if vr_a != vr_b then
+                if vr_a < vr_b then -1i8 else 1i8 end
+            else
+                if ov_a != ov_b then
+                    if !ov_a then -1i8 else 1i8 end
+                else
+                    if uc_a != uc_b then
+                        if uc_a < uc_b then -1i8 else 1i8 end
+                    else
+                        if a < b then -1i8 else if a > b then 1i8 else 0i8 end end
+                    end
+                end
+            end
+        end
+    end)
+end
+
+pure fn empty_frame() -> DfsFrame
+    DfsFrame {
+        idx: 0u64, next_pos: 0u64, prev_pos: 0u64, cur_cost: 0i64, cur_overflow: false,
+        cur_vram: UInt128 { hi: 0u64, lo: 0u64 }, has_chosen: false, chosen_pool: 0u64,
+        chosen_count: 0i64, chosen_cost: 0i64, chosen_vram: UInt128 { hi: 0u64, lo: 0u64 }
+    }
+end
+
+pure fn push_frame(s: Seq<DfsFrame, 0, 512>, f: DfsFrame) -> Seq<DfsFrame, 0, 512>
+    let r: Result<Seq<DfsFrame, 0, 512>, Unit> = s.append(f)
+    match r
+        Ok(ns) -> ns
+        Err(_) -> s
+    end
+end
+
+pure fn eval_dfs_leaf(
+    st: DfsState,
+    top: DfsFrame,
+    base_assg: Seq<Int64, 0, 128>,
+    base_free: Seq<Int64, 0, 128>,
+    rest_stack: Seq<DfsFrame, 0, 512>,
+    budget: BudgetState,
+    packing: Utf8<0, 64>
+) -> DfsState
+    let next_visits: Int64 = st.nodes_visited + 1i64
+    if st.nodes_visited >= 100000i64 then
+        DfsState {
+            nodes_visited: next_visits, capacity_feasible: st.capacity_feasible,
+            saw_overflow: st.saw_overflow, saw_budget_exceeded: st.saw_budget_exceeded,
+            has_best: st.has_best, best_cost: st.best_cost, best_vram: st.best_vram,
+            best_assigned: st.best_assigned, assigned: base_assg, pool_free: base_free, stack: rest_stack
+        }
+    else
+        if top.cur_overflow then
+            DfsState {
+                nodes_visited: next_visits, capacity_feasible: true,
+                saw_overflow: true, saw_budget_exceeded: st.saw_budget_exceeded,
+                has_best: st.has_best, best_cost: st.best_cost, best_vram: st.best_vram,
+                best_assigned: st.best_assigned, assigned: base_assg, pool_free: base_free, stack: rest_stack
+            }
+        else
+            let chk: (Bool, Bool) = check_budget(budget, top.cur_cost)
+            if chk.1 then
+                DfsState {
+                    nodes_visited: next_visits, capacity_feasible: true,
+                    saw_overflow: true, saw_budget_exceeded: st.saw_budget_exceeded,
+                    has_best: st.has_best, best_cost: st.best_cost, best_vram: st.best_vram,
+                    best_assigned: st.best_assigned, assigned: base_assg, pool_free: base_free, stack: rest_stack
+                }
+            else
+                if chk.0 then
+                    DfsState {
+                        nodes_visited: next_visits, capacity_feasible: true,
+                        saw_overflow: st.saw_overflow, saw_budget_exceeded: true,
+                        has_best: st.has_best, best_cost: st.best_cost, best_vram: st.best_vram,
+                        best_assigned: st.best_assigned, assigned: base_assg, pool_free: base_free, stack: rest_stack
+                    }
+                else
+                    let take: Bool = !st.has_best || assignment_better(packing, top.cur_cost, top.cur_vram, base_assg, st.best_cost, st.best_vram, st.best_assigned)
+                    DfsState {
+                        nodes_visited: next_visits, capacity_feasible: true,
+                        saw_overflow: st.saw_overflow, saw_budget_exceeded: st.saw_budget_exceeded,
+                        has_best: true,
+                        best_cost: if take then top.cur_cost else st.best_cost end,
+                        best_vram: if take then top.cur_vram else st.best_vram end,
+                        best_assigned: if take then base_assg else st.best_assigned end,
+                        assigned: base_assg, pool_free: base_free, stack: rest_stack
+                    }
+                end
+            end
+        end
+    end
+end
+
+pure fn dfs_pop_with_flags(
+    st: DfsState,
+    visits: Int64,
+    add_ov: Bool,
+    add_bud: Bool,
+    base_assg: Seq<Int64, 0, 128>,
+    base_free: Seq<Int64, 0, 128>,
+    rest_stack: Seq<DfsFrame, 0, 512>
+) -> DfsState
+    DfsState {
+        nodes_visited: visits, capacity_feasible: st.capacity_feasible,
+        saw_overflow: st.saw_overflow || add_ov,
+        saw_budget_exceeded: st.saw_budget_exceeded || add_bud,
+        has_best: st.has_best, best_cost: st.best_cost, best_vram: st.best_vram,
+        best_assigned: st.best_assigned, assigned: base_assg, pool_free: base_free, stack: rest_stack
+    }
+end
+
+pure fn step_dfs(
+    st: DfsState,
+    items: Seq<WildItem, 0, 256>,
+    min_sfx_cost: Seq<Int64, 0, 257>,
+    min_sfx_ov: Seq<Bool, 0, 257>,
+    pool_vram: Seq<Int64, 0, 128>,
+    pool_unit_cost: Seq<Int64, 0, 128>,
+    pool_unit_ov: Seq<Bool, 0, 128>,
+    budget: BudgetState,
+    has_cap: Bool,
+    budget_cap: Int64,
+    packing: Utf8<0, 64>
+) -> DfsState
+    let slen: UInt64 = st.stack.len()
+    let top: DfsFrame = st.stack.get(slen - 1u64).unwrap_or(empty_frame())
+    let rest_stack: Seq<DfsFrame, 0, 512> = st.stack.slice(0u64, slen - 1u64)
+
+    let base_free: Seq<Int64, 0, 128> = if top.has_chosen then
+        let cur_f: Int64 = st.pool_free.get(top.chosen_pool).unwrap_or(0i64)
+        seq_set_i64(st.pool_free, top.chosen_pool, cur_f + top.chosen_count)
+    else
+        st.pool_free
+    end
+    let base_assg: Seq<Int64, 0, 128> = if top.has_chosen then
+        let cur_a: Int64 = st.assigned.get(top.chosen_pool).unwrap_or(0i64)
+        seq_set_i64(st.assigned, top.chosen_pool, cur_a - top.chosen_count)
+    else
+        st.assigned
+    end
+
+    if top.idx == items.len() then
+        eval_dfs_leaf(st, top, base_assg, base_free, rest_stack, budget, packing)
+    else
+        let first_visit: Bool = !top.has_chosen
+        let visits_now: Int64 = if first_visit then st.nodes_visited + 1i64 else st.nodes_visited end
+        if first_visit && visits_now > 100000i64 then
+            dfs_pop_with_flags(st, visits_now, false, false, base_assg, base_free, rest_stack)
+        else
+            let prune_res: (Bool, Bool, Bool) = if first_visit && st.capacity_feasible then
+                let sfx_ov: Bool = min_sfx_ov.get(top.idx).unwrap_or(false)
+                let sfx_c: Int64 = min_sfx_cost.get(top.idx).unwrap_or(0i64)
+                if top.cur_overflow || sfx_ov then
+                    (true, true, false)
+                else
+                    let lb: (Bool, Int64) = add_i64(top.cur_cost, sfx_c)
+                    if !lb.0 then
+                        (true, true, false)
+                    else
+                        if has_cap && lb.1 > budget_cap then
+                            (true, false, true)
+                        else
+                            if st.has_best && str_eq(packing, "lowest_cost") && lb.1 > st.best_cost then
+                                (true, false, false)
+                            else
+                                (false, false, false)
+                            end
+                        end
+                    end
+                end
+            else
+                (false, false, false)
+            end
+            if prune_res.0 then
+                dfs_pop_with_flags(st, visits_now, prune_res.1, prune_res.2, base_assg, base_free, rest_stack)
+            else
+                let item: WildItem = items.get(top.idx).unwrap_or(WildItem { req: AccelReqInput { model: "", count: 0i64, min_vram_mib: 0i64 }, eligible: [] })
+                let start_pos: UInt64 = if first_visit then
+                    if top.idx > 0u64 then
+                        let prev_it: WildItem = items.get(top.idx - 1u64).unwrap_or(item)
+                        if same_accel_req(item.req, prev_it.req) then top.prev_pos else 0u64 end
+                    else
+                        0u64
+                    end
+                else
+                    top.next_pos
+                end
+                match find_best_pool_in_item(item.eligible, base_free, item.req.count, start_pos)
+                    None -> dfs_pop_with_flags(st, visits_now, false, false, base_assg, base_free, rest_stack)
+                    Some(pos) -> dfs_push_branch(st, top, item, pos, visits_now, base_assg, base_free, rest_stack, pool_vram, pool_unit_cost, pool_unit_ov)
+                end
+            end
+        end
+    end
+end
+
+pure fn dfs_push_branch(
+    st: DfsState,
+    top: DfsFrame,
+    item: WildItem,
+    pos: UInt64,
+    visits_now: Int64,
+    base_assg: Seq<Int64, 0, 128>,
+    base_free: Seq<Int64, 0, 128>,
+    rest_stack: Seq<DfsFrame, 0, 512>,
+    pool_vram: Seq<Int64, 0, 128>,
+    pool_unit_cost: Seq<Int64, 0, 128>,
+    pool_unit_ov: Seq<Bool, 0, 128>
+) -> DfsState
+    let p: UInt64 = item.eligible.get(pos).unwrap_or(0u64)
+    let pv_ov: Bool = pool_unit_ov.get(p).unwrap_or(false)
+    let next_ov: Bool = top.cur_overflow || pv_ov
+    let uc: Int64 = pool_unit_cost.get(p).unwrap_or(0i64)
+    let c_pair: (Bool, Int64) = if next_ov then
+        (true, top.cur_cost)
+    else
+        let sc: (Bool, Int64) = mul_nonneg_i64(item.req.count, uc)
+        if !sc.0 then
+            (true, top.cur_cost)
+        else
+            let sm: (Bool, Int64) = add_i64(top.cur_cost, sc.1)
+            (!sm.0, if sm.0 then sm.1 else top.cur_cost end)
+        end
+    end
+    let cur_f: Int64 = base_free.get(p).unwrap_or(0i64)
+    let cur_a: Int64 = base_assg.get(p).unwrap_or(0i64)
+    let new_free: Seq<Int64, 0, 128> = seq_set_i64(base_free, p, cur_f - item.req.count)
+    let new_assg: Seq<Int64, 0, 128> = seq_set_i64(base_assg, p, cur_a + item.req.count)
+    let next_vram: UInt128 = add_u128_product(top.cur_vram, item.req.count, pool_vram.get(p).unwrap_or(0i64))
+    let parent_f: DfsFrame = DfsFrame {
+        idx: top.idx, next_pos: pos + 1u64, prev_pos: top.prev_pos,
+        cur_cost: top.cur_cost, cur_overflow: top.cur_overflow, cur_vram: top.cur_vram,
+        has_chosen: true, chosen_pool: p, chosen_count: item.req.count,
+        chosen_cost: top.cur_cost, chosen_vram: top.cur_vram
+    }
+    let child_f: DfsFrame = DfsFrame {
+        idx: top.idx + 1u64, next_pos: 0u64, prev_pos: pos,
+        cur_cost: c_pair.1, cur_overflow: next_ov || c_pair.0, cur_vram: next_vram,
+        has_chosen: false, chosen_pool: 0u64, chosen_count: 0i64,
+        chosen_cost: 0i64, chosen_vram: UInt128 { hi: 0u64, lo: 0u64 }
+    }
+    let s2: Seq<DfsFrame, 0, 512> = push_frame(push_frame(rest_stack, parent_f), child_f)
+    DfsState {
+        nodes_visited: visits_now, capacity_feasible: st.capacity_feasible,
+        saw_overflow: st.saw_overflow, saw_budget_exceeded: st.saw_budget_exceeded,
+        has_best: st.has_best, best_cost: st.best_cost, best_vram: st.best_vram,
+        best_assigned: st.best_assigned, assigned: new_assg, pool_free: new_free, stack: s2
+    }
+end
+
+pure fn find_pool_index_by_model(pools: Seq<PoolStateRec, 0, 128>, model: Utf8<0, 4096>) -> Option<UInt64>
+    let np: UInt64 = pools.len()
+    repeat max_iters 129 with i: UInt64 = 0u64
+        if i >= np then
+            break None<UInt64>
+        end
+        let p: PoolStateRec = pools.get(i).unwrap_or(PoolStateRec { model: "", vram_mib: 0i64, free: 0i64, rate_per_sec: 0i64 })
+        if str_eq(p.model, model) then
+            break Some(i)
+        end
+        continue(i + 1u64)
+    end
+end
+
+pure fn apply_exact_accel_step(
+    pools: Seq<PoolStateRec, 0, 128>,
+    init_vram: Seq<Int64, 0, 128>,
+    st: ExactAccSt,
+    r: AccelReqInput
+) -> ExactAccSt
+    match find_pool_index_by_model(pools, r.model)
+        None -> ExactAccSt { ok: false, free: st.free, assg: st.assg }
+        Some(pi) -> do
+            let pf: Int64 = st.free.get(pi).unwrap_or(0i64)
+            let pv: Int64 = init_vram.get(pi).unwrap_or(0i64)
+            if pv < r.min_vram_mib || pf < r.count then
+                ExactAccSt { ok: false, free: st.free, assg: st.assg }
+            else
+                let pa: Int64 = st.assg.get(pi).unwrap_or(0i64)
+                ExactAccSt { ok: true, free: seq_set_i64(st.free, pi, pf - r.count), assg: seq_set_i64(st.assg, pi, pa + r.count) }
+            end
+        end
+    end
+end
+
+pure fn solve_wildcards(
+    m: MachineCandidateInput,
+    init_vram: Seq<Int64, 0, 128>,
+    exact_res: ExactAccSt,
+    base_cost: Int64,
+    base_ok: Bool,
+    wildcard_accels: Seq<AccelReqInput, 0, 256>,
+    billable_sec: Int64,
+    packing: Utf8<0, 64>,
+    budget: BudgetState
+) -> MachineAssignmentOutcome
+    let np: UInt64 = m.pools.len()
+    let unit_res: (Seq<Int64, 0, 128>, Seq<Bool, 0, 128>) = fold m.pools init ([; cap 128], [; cap 128]) max_steps 128 |acc, p|
+        let uc: (Bool, Int64) = mul_nonneg_i64(p.rate_per_sec, billable_sec)
+        let nc: Seq<Int64, 0, 128> = append_i64_128(acc.0, if uc.0 then uc.1 else 0i64 end)
+        let no: Seq<Bool, 0, 128> = append_bool_128(acc.1, !uc.0)
+        fold_continue((nc, no))
+    end
+    let items_raw: (Bool, Seq<WildItem, 0, 256>) = fold wildcard_accels init (true, [; cap 256]) max_steps 256 |acc, w|
+        if !acc.0 then
+            fold_break(acc)
+        else
+            let elig: Seq<UInt64, 0, 128> = repeat max_iters 129 with bs: EligBuildSt = EligBuildSt { p: 0u64, es: [; cap 128] }
+                if bs.p >= np then
+                    break bs.es
+                end
+                let pv: Int64 = init_vram.get(bs.p).unwrap_or(0i64)
+                let pf: Int64 = exact_res.free.get(bs.p).unwrap_or(0i64)
+                let next_es: Seq<UInt64, 0, 128> = if pv >= w.min_vram_mib && pf >= w.count then
+                    append_u64_128(bs.es, bs.p)
+                else
+                    bs.es
+                end
+                continue(EligBuildSt { p: bs.p + 1u64, es: next_es })
+            end
+            if elig.len() == 0u64 then
+                fold_break((false, acc.1))
+            else
+                let sorted_e: Seq<UInt64, 0, 128> = sort_eligible_indices(elig, init_vram, unit_res.0, unit_res.1, packing)
+                let ni: Seq<WildItem, 0, 256> = append_wild_256(acc.1, WildItem { req: w, eligible: sorted_e })
+                fold_continue((true, ni))
+            end
+        end
+    end
+    if !items_raw.0 then
+        MachineAssignmentOutcome { found: false, saw_overflow: false, saw_budget_exceeded: false, cost: 0i64, assigned_counts: [] }
+    else
+        let items: Seq<WildItem, 0, 256> = items_raw.1.sort(cmp_wild_item)
+        let ni_len: UInt64 = items.len()
+        let empty_out: Seq<(Int64, Bool), 0, 257> = [; cap 257]
+        let init_out: Seq<(Int64, Bool), 0, 257> = append_sfx_257(empty_out, (0i64, false))
+        let sfx_init: SuffixBuildSt = SuffixBuildSt { idx: (ni_len as Int64) - 1i64, cur_sum: 0i64, cur_ov: false, out: init_out }
+        let rev_sfx: Seq<(Int64, Bool), 0, 257> = repeat max_iters 257 with sb: SuffixBuildSt = sfx_init
+            if sb.idx < 0i64 then
+                break sb.out
+            end
+            let it: WildItem = items.get(sb.idx as UInt64).unwrap_or(WildItem { req: AccelReqInput { model: "", count: 0i64, min_vram_mib: 0i64 }, eligible: [] })
+            let step_min: (Bool, Int64) = fold it.eligible init (false, max_i64()) max_steps 128 |acc, p|
+                if unit_res.1.get(p).unwrap_or(false) then
+                    fold_continue(acc)
+                else
+                    let sc: (Bool, Int64) = mul_nonneg_i64(it.req.count, unit_res.0.get(p).unwrap_or(0i64))
+                    if !sc.0 then
+                        fold_continue(acc)
+                    else
+                        if !acc.0 || sc.1 < acc.1 then fold_continue((true, sc.1)) else fold_continue(acc) end
+                    end
+                end
+            end
+            let nxt: (Int64, Bool) = if !step_min.0 || sb.cur_ov then
+                (0i64, true)
+            else
+                let sm: (Bool, Int64) = add_i64(step_min.1, sb.cur_sum)
+                if !sm.0 then (0i64, true) else (sm.1, false) end
+            end
+            let out2: Seq<(Int64, Bool), 0, 257> = append_sfx_257(sb.out, nxt)
+            continue(SuffixBuildSt { idx: sb.idx - 1i64, cur_sum: nxt.0, cur_ov: nxt.1, out: out2 })
+        end
+        let fwd_sfx: Seq<(Int64, Bool), 0, 257> = rev_sfx.reverse()
+        let min_sfx_cost: Seq<Int64, 0, 257> = fwd_sfx.map(fn(p: (Int64, Bool)) -> Int64 => p.0)
+        let min_sfx_ov: Seq<Bool, 0, 257> = fwd_sfx.map(fn(p: (Int64, Bool)) -> Bool => p.1)
+        let cap_p: (Bool, Int64) = effective_budget_cap(budget)
+        let base_vram: UInt128 = repeat max_iters 129 with bv: BaseVramSt = BaseVramSt { pi: 0u64, vs: UInt128 { hi: 0u64, lo: 0u64 } }
+            if bv.pi >= np then
+                break bv.vs
+            end
+            let c: Int64 = exact_res.assg.get(bv.pi).unwrap_or(0i64)
+            let nv: UInt128 = if c > 0i64 then add_u128_product(bv.vs, c, init_vram.get(bv.pi).unwrap_or(0i64)) else bv.vs end
+            continue(BaseVramSt { pi: bv.pi + 1u64, vs: nv })
+        end
+        let root: DfsFrame = DfsFrame {
+            idx: 0u64, next_pos: 0u64, prev_pos: 0u64,
+            cur_cost: base_cost, cur_overflow: !base_ok, cur_vram: base_vram,
+            has_chosen: false, chosen_pool: 0u64, chosen_count: 0i64,
+            chosen_cost: 0i64, chosen_vram: UInt128 { hi: 0u64, lo: 0u64 }
+        }
+        let init_dfs: DfsState = DfsState {
+            nodes_visited: 0i64, capacity_feasible: false, saw_overflow: false, saw_budget_exceeded: false,
+            has_best: false, best_cost: 0i64, best_vram: UInt128 { hi: 0u64, lo: 0u64 },
+            best_assigned: exact_res.assg, assigned: exact_res.assg, pool_free: exact_res.free, stack: push_frame([; cap 512], root)
+        }
+        let fin_dfs: DfsState = repeat max_iters 250000 with ds: DfsState = init_dfs
+            if ds.stack.len() == 0u64 then
+                break ds
+            end
+            continue(step_dfs(ds, items, min_sfx_cost, min_sfx_ov, init_vram, unit_res.0, unit_res.1, budget, cap_p.0, cap_p.1, packing))
+        end
+        if fin_dfs.has_best then
+            MachineAssignmentOutcome { found: true, saw_overflow: false, saw_budget_exceeded: false, cost: fin_dfs.best_cost, assigned_counts: fin_dfs.best_assigned }
+        else
+            if !fin_dfs.capacity_feasible then
+                MachineAssignmentOutcome { found: false, saw_overflow: false, saw_budget_exceeded: false, cost: 0i64, assigned_counts: [] }
+            else
+                MachineAssignmentOutcome { found: false, saw_overflow: fin_dfs.saw_overflow, saw_budget_exceeded: fin_dfs.saw_budget_exceeded, cost: 0i64, assigned_counts: [] }
+            end
+        end
+    end
+end
+
+export pure fn find_best_machine_assignment(
+    m: MachineCandidateInput,
+    exact_accels: Seq<AccelReqInput, 0, 256>,
+    wildcard_accels: Seq<AccelReqInput, 0, 256>,
+    cpu_milli: Int64,
+    mem_mib: Int64,
+    billable_sec: Int64,
+    packing: Utf8<0, 64>,
+    budget: BudgetState
+) -> MachineAssignmentOutcome
+    let init_free: Seq<Int64, 0, 128> = fold m.pools init [; cap 128] max_steps 128 |s, p|
+        fold_continue(append_i64_128(s, p.free))
+    end
+    let init_vram: Seq<Int64, 0, 128> = fold m.pools init [; cap 128] max_steps 128 |s, p|
+        fold_continue(append_i64_128(s, p.vram_mib))
+    end
+    let init_zeros: Seq<Int64, 0, 128> = fold m.pools init [; cap 128] max_steps 128 |s, _|
+        fold_continue(append_i64_128(s, 0i64))
+    end
+    let exact_res: ExactAccSt = fold exact_accels init ExactAccSt { ok: true, free: init_free, assg: init_zeros } max_steps 256 |st, r|
+        if !st.ok then
+            fold_break(st)
+        else
+            let nx: ExactAccSt = apply_exact_accel_step(m.pools, init_vram, st, r)
+            if !nx.ok then fold_break(nx) else fold_continue(nx) end
+        end
+    end
+    if !exact_res.ok then
+        MachineAssignmentOutcome { found: false, saw_overflow: false, saw_budget_exceeded: false, cost: 0i64, assigned_counts: [] }
+    else
+        let base_p: (Bool, Int64) = estimate_pool_cost(m.base_per_sec, m.cpu_core_per_sec, m.memory_gib_per_sec, m.pools, exact_res.assg, cpu_milli, mem_mib, billable_sec)
+        if wildcard_accels.len() == 0u64 then
+            if !base_p.0 then
+                MachineAssignmentOutcome { found: false, saw_overflow: true, saw_budget_exceeded: false, cost: 0i64, assigned_counts: [] }
+            else
+                let chk: (Bool, Bool) = check_budget(budget, base_p.1)
+                if chk.1 then
+                    MachineAssignmentOutcome { found: false, saw_overflow: true, saw_budget_exceeded: false, cost: 0i64, assigned_counts: [] }
+                else
+                    if chk.0 then
+                        MachineAssignmentOutcome { found: false, saw_overflow: false, saw_budget_exceeded: true, cost: 0i64, assigned_counts: [] }
+                    else
+                        MachineAssignmentOutcome { found: true, saw_overflow: false, saw_budget_exceeded: false, cost: base_p.1, assigned_counts: exact_res.assg }
+                    end
+                end
+            end
+        else
+            solve_wildcards(m, init_vram, exact_res, base_p.1, base_p.0, wildcard_accels, billable_sec, packing, budget)
+        end
+    end
+end
+
+export pure fn candidate_better(
+    a_id: Utf8<0, 4096>, a_cost: Int64, a_waste: Int64, a_res: UInt64,
+    b_id: Utf8<0, 4096>, b_cost: Int64, b_waste: Int64, b_res: UInt64,
+    policy: Utf8<0, 64>
+) -> Bool
+    if str_eq(policy, "lowest_cost") then
+        if a_cost != b_cost then
+            a_cost < b_cost
+        else
+            if a_waste != b_waste then
+                a_waste < b_waste
+            else
+                if a_res != b_res then a_res < b_res else str_cmp(a_id, b_id) < 0i8 end
+            end
+        end
+    else
+        if str_eq(policy, "least_allocated") then
+            if a_res != b_res then
+                a_res > b_res
+            else
+                if a_cost != b_cost then a_cost < b_cost else str_cmp(a_id, b_id) < 0i8 end
+            end
+        else
+            if a_waste != b_waste then
+                a_waste < b_waste
+            else
+                if a_res != b_res then
+                    a_res < b_res
+                else
+                    if a_cost != b_cost then a_cost < b_cost else str_cmp(a_id, b_id) < 0i8 end
+                end
+            end
+        end
+    end
+end
+
+pure fn collect_grants(pools: Seq<PoolStateRec, 0, 128>, counts: Seq<Int64, 0, 128>) -> Seq<AssignedPoolGrant, 0, 128>
+    let res: (Seq<AssignedPoolGrant, 0, 128>, UInt64) = fold counts init ([; cap 128], 0u64) max_steps 128 |ga, cnt|
+        let next_g: Seq<AssignedPoolGrant, 0, 128> = if cnt > 0i64 then
+            let p: PoolStateRec = pools.get(ga.1).unwrap_or(PoolStateRec { model: "", vram_mib: 0i64, free: 0i64, rate_per_sec: 0i64 })
+            append_grant_128(ga.0, AssignedPoolGrant { model: p.model, count: cnt, vram_mib: p.vram_mib })
+        else
+            ga.0
+        end
+        fold_continue((next_g, ga.1 + 1u64))
+    end
+    res.0
+end
+
+export pure fn select_candidate(
+    machines: Seq<MachineCandidateInput, 0, 512>,
+    extra_excluded: Seq<Utf8<0, 4096>, 0, 512>,
+    req_labels: Seq<KV, 0, 256>,
+    forbid_labels: Seq<KV, 0, 256>,
+    allowed: Seq<Utf8<0, 4096>, 0, 512>,
+    excluded: Seq<Utf8<0, 4096>, 0, 512>,
+    exact_accels: Seq<AccelReqInput, 0, 256>,
+    wildcard_accels: Seq<AccelReqInput, 0, 256>,
+    cpu_milli: Int64,
+    mem_mib: Int64,
+    total_accel_units: Int64,
+    billable_sec: Int64,
+    packing: Utf8<0, 64>,
+    budget: BudgetState
+) -> SelectCandidateOutcome
+    let empty_best: SelectCandidateOutcome = SelectCandidateOutcome { ok: false, err_code: "", message: "", machine_id: "", cost: 0i64, accel_waste: 0i64, residual_ppm: 0u64, grants: [] }
+    let init_st: CandLoopSt = CandLoopSt { matched_static: 0i64, saw_budget: false, saw_ov: false, has_best: false, best: empty_best }
+    let res: CandLoopSt = fold machines init init_st max_steps 512 |st, m|
+        if seq_contains_str(extra_excluded, m.id) || !matches_static_constraints(m, req_labels, forbid_labels, allowed, excluded, exact_accels, wildcard_accels) then
+            fold_continue(st)
+        else
+            let ms_cnt: Int64 = st.matched_static + 1i64
+            let free_cpu: Int64 = m.cpu_total - m.cpu_used
+            let free_mem: Int64 = m.mem_total - m.mem_used
+            if cpu_milli > free_cpu || mem_mib > free_mem then
+                fold_continue(CandLoopSt { matched_static: ms_cnt, saw_budget: st.saw_budget, saw_ov: st.saw_ov, has_best: st.has_best, best: st.best })
+            else
+                let assign: MachineAssignmentOutcome = find_best_machine_assignment(m, exact_accels, wildcard_accels, cpu_milli, mem_mib, billable_sec, packing, budget)
+                if !assign.found then
+                    fold_continue(CandLoopSt { matched_static: ms_cnt, saw_budget: st.saw_budget || assign.saw_budget_exceeded, saw_ov: st.saw_ov || assign.saw_overflow, has_best: st.has_best, best: st.best })
+                else
+                    let free_cpu_after: Int64 = free_cpu - cpu_milli
+                    let free_mem_after: Int64 = free_mem - mem_mib
+                    let free_accel_after: Int64 = (m.accel_total_units - m.accel_used_units) - total_accel_units
+                    let res_ppm: UInt64 = ratio_ppm(free_cpu_after, m.cpu_total) + ratio_ppm(free_mem_after, m.mem_total) + ratio_ppm(free_accel_after, m.accel_total_units)
+                    let waste: Int64 = if total_accel_units == 0i64 then m.accel_total_units - m.accel_used_units else 0i64 end
+                    let better: Bool = !st.has_best || candidate_better(m.id, assign.cost, waste, res_ppm, st.best.machine_id, st.best.cost, st.best.accel_waste, st.best.residual_ppm, packing)
+                    if !better then
+                        fold_continue(CandLoopSt { matched_static: ms_cnt, saw_budget: st.saw_budget, saw_ov: st.saw_ov, has_best: st.has_best, best: st.best })
+                    else
+                        let cand: SelectCandidateOutcome = SelectCandidateOutcome {
+                            ok: true, err_code: "", message: "", machine_id: m.id, cost: assign.cost,
+                            accel_waste: waste, residual_ppm: res_ppm, grants: collect_grants(m.pools, assign.assigned_counts)
+                        }
+                        fold_continue(CandLoopSt { matched_static: ms_cnt, saw_budget: st.saw_budget, saw_ov: st.saw_ov, has_best: true, best: cand })
+                    end
+                end
+            end
+        end
+    end
+    if res.has_best then
+        res.best
+    else
+        let ec: Utf8<0, 32> = if res.matched_static == 0i64 then
+            "no_matching_machine"
+        else
+            if res.saw_ov then "overflow" else if res.saw_budget then "budget_exceeded" else "insufficient_capacity" end end
+        end
+        SelectCandidateOutcome { ok: false, err_code: ec, message: ec, machine_id: "", cost: 0i64, accel_waste: 0i64, residual_ppm: 0u64, grants: [] }
+    end
+end
+
+export pure fn compute_snapshot_totals(machines: Seq<SnapshotMachineInput, 0, 512>) -> SnapshotTotalsOutcome
+    let acc: (Int64, Int64, Int64, Int64, Int64, Int64) = fold machines init (0i64, 0i64, 0i64, 0i64, 0i64, 0i64) max_steps 512 |s, m|
+        fold_continue((s.0 + m.cpu_total, s.1 + m.cpu_used, s.2 + m.mem_total, s.3 + m.mem_used, s.4 + m.accel_total, s.5 + m.accel_used))
+    end
+    SnapshotTotalsOutcome {
+        total_cpu: acc.0, used_cpu: acc.1, free_cpu: acc.0 - acc.1,
+        total_mem: acc.2, used_mem: acc.3, free_mem: acc.2 - acc.3,
+        total_accel: acc.4, used_accel: acc.5, free_accel: acc.4 - acc.5
+    }
+end
+
+export pure fn build_owner_budget_statuses(owners: Seq<OwnerBudgetInput, 0, 2048>) -> Seq<OwnerBudgetStatusOut, 0, 2048>
+    let sorted: Seq<OwnerBudgetInput, 0, 2048> = owners.sort(fn(a: OwnerBudgetInput, b: OwnerBudgetInput) -> Int8 => str_cmp(a.owner, b.owner))
+    sorted.map(fn(o: OwnerBudgetInput) -> OwnerBudgetStatusOut do
+        if o.limit > 0i64 then
+            OwnerBudgetStatusOut { owner: o.owner, limit: o.limit, spent: o.spent, remaining: o.limit - o.spent, unlimited: false }
+        else
+            OwnerBudgetStatusOut { owner: o.owner, limit: o.limit, spent: o.spent, remaining: 0i64, unlimited: true }
+        end
+    end)
+end
+
+export pure fn check_sched_wildcards_and_budget() -> Bool
+    let m_a: MachineCandidateInput = MachineCandidateInput {
+        id: "node-a", cordoned: false, controls_ok: true, labels: [KV { k: "zone", v: "local" }],
+        cpu_total: 8000i64, cpu_used: 0i64, mem_total: 32768i64, mem_used: 0i64,
+        accel_total_units: 2i64, accel_used_units: 0i64,
+        pools: [PoolStateRec { model: "h100", vram_mib: 81920i64, free: 2i64, rate_per_sec: 10i64 }],
+        base_per_sec: 0i64, cpu_core_per_sec: 0i64, memory_gib_per_sec: 0i64
+    }
+    let m_b: MachineCandidateInput = MachineCandidateInput {
+        id: "node-b", cordoned: false, controls_ok: true, labels: [KV { k: "zone", v: "local" }],
+        cpu_total: 8000i64, cpu_used: 0i64, mem_total: 32768i64, mem_used: 0i64,
+        accel_total_units: 1i64, accel_used_units: 0i64,
+        pools: [PoolStateRec { model: "l4", vram_mib: 24576i64, free: 1i64, rate_per_sec: 1i64 }],
+        base_per_sec: 0i64, cpu_core_per_sec: 0i64, memory_gib_per_sec: 0i64
+    }
+    let req: ReserveRequestInput = ReserveRequestInput {
+        request_id: "r1", owner: "alice", cpu_milli: 1000i64, memory_mib: 1024i64,
+        accelerators: [AccelReqInput { model: "", count: 1i64, min_vram_mib: 16384i64 }],
+        has_ttl: false, ttl_ns: 0i64, has_duration_sec: true, duration_seconds: 10i64,
+        max_budget: 20i64, packing: "lowest_cost", default_packing: "best_fit",
+        required_labels: [KV { k: "zone", v: "local" }], forbidden_labels: [],
+        allowed_machines: [], excluded_machines: []
+    }
+    let nr: NormalizedRequestOut = normalize_request(req)
+    let bud: BudgetState = BudgetState { owner_spent: 0i64, has_owner_limit: false, owner_limit: 0i64, total_spent: 0i64, total_budget: 1000i64, max_budget: 20i64 }
+    let sel: SelectCandidateOutcome = select_candidate([m_a, m_b], [], nr.required_labels, nr.forbidden_labels, nr.allowed_machines, nr.excluded_machines, nr.exact_accels, nr.wildcard_accels, 1000i64, 1024i64, nr.total_accel_units, nr.billable_sec, nr.packing, bud)
+    let snap: SnapshotTotalsOutcome = compute_snapshot_totals([SnapshotMachineInput { cpu_total: 8000i64, cpu_used: 1000i64, mem_total: 32768i64, mem_used: 1024i64, accel_total: 3i64, accel_used: 1i64 }])
+    nr.ok && sel.ok && str_eq(sel.machine_id, "node-b") && sel.cost == 10i64 && snap.free_cpu == 7000i64 && snap.free_accel == 2i64
+end
+
+export pure fn check_budget_exceeded_ok(cost: Int64) -> Bool
+    let r: (Bool, Bool) = check_budget(BudgetState { owner_spent: 10i64, has_owner_limit: true, owner_limit: 50i64, total_spent: 10i64, total_budget: 100i64, max_budget: 30i64 }, cost)
+    !r.0 && !r.1
+end
+
+export pure fn check_inventory_and_snapshot_ok() -> Bool
+    let mv_ok: MachineValidateInput = MachineValidateInput {
+        id: "m1", cpu_milli: 4000i64, memory_mib: 8192i64,
+        accelerators: [AccelSpec { model: "l4", count: 1i64, vram_mib: 24576i64 }],
+        cost: CostModelRec { base_per_sec: 1i64, cpu_core_per_sec: 1i64, memory_gib_per_sec: 0i64, accel_rates: [AccelRateEntry { model: "l4", rate_per_sec: 5i64 }] },
+        controls_valid: true, controls_err: ""
+    }
+    let inv_ok: ValidateOutcome = validate_inventory([mv_ok], "best_fit", 500i64, [OwnerBudgetEntry { owner: "alice", limit: 200i64 }])
+    let inv_dup: ValidateOutcome = validate_inventory([mv_ok, mv_ok], "best_fit", 500i64, [])
+    let obs: Seq<OwnerBudgetStatusOut, 0, 2048> = build_owner_budget_statuses([OwnerBudgetInput { owner: "bob", limit: 0i64, spent: 10i64 }, OwnerBudgetInput { owner: "alice", limit: 200i64, spent: 50i64 }])
+    let ob0: OwnerBudgetStatusOut = obs.get(0u64).unwrap_or(OwnerBudgetStatusOut { owner: "", limit: 0i64, spent: 0i64, remaining: 0i64, unlimited: false })
+    inv_ok.ok && !inv_dup.ok && obs.len() == 2u64 && str_eq(ob0.owner, "alice") && ob0.remaining == 150i64
+end

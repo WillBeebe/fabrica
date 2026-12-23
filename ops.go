@@ -4,86 +4,87 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
+
+	"github.com/WillBeebe/fabrica/internal/fariarith"
+	"github.com/WillBeebe/fabrica/internal/fariops"
 )
 
 func assignDeviceIDsLocked(as *accelState, count int64) []int64 {
 	if count <= 0 || count > maxExplicitDeviceIDs || int64(len(as.usedDevices)) != as.used {
 		return nil
 	}
+	usedList := make([]int64, 0, len(as.usedDevices))
+	for dev := range as.usedDevices {
+		usedList = append(usedList, dev)
+	}
+	ids, err := fariops.TryAssignDeviceIds(as.total, as.used, usedList, count)
+	if err != nil || int64(len(ids)) != count {
+		return nil
+	}
 	if as.usedDevices == nil {
 		as.usedDevices = make(map[int64]struct{}, count)
 	}
-	ids := make([]int64, 0, count)
-	for dev := int64(0); int64(len(ids)) < count && dev < as.total; dev++ {
-		if _, taken := as.usedDevices[dev]; taken {
-			continue
-		}
+	for _, dev := range ids {
 		as.usedDevices[dev] = struct{}{}
-		ids = append(ids, dev)
-	}
-	if int64(len(ids)) != count {
-		for _, dev := range ids {
-			delete(as.usedDevices, dev)
-		}
-		return nil
 	}
 	return ids
 }
 
 func usedCostAndRefund(m *machineState, res *Reservation, now time.Time) (actualCost, refund int64) {
-	var usedSec int64
-	if elapsed := now.Sub(res.CreatedAt); elapsed > 0 {
-		if !res.CreatedAt.Add(elapsed).Equal(now) {
-			usedSec = res.DurationSeconds
-		} else if sec, err := ceilSeconds(elapsed); err != nil || sec > res.DurationSeconds {
-			usedSec = res.DurationSeconds
-		} else {
-			usedSec = sec
+	items := make([]fariarith.AccelCostItem, len(res.Accelerators))
+	for i, g := range res.Accelerators {
+		rate, ok := m.cost.AccelPerUnitPerSec[g.Model]
+		if !ok {
+			rate = m.cost.AccelPerUnitPerSec["*"]
 		}
+		items[i] = fariarith.AccelCostItem{Count: g.Count, RatePerSec: rate}
 	}
-	actualCost, err := estimateMachineCost(m, res.CPUMilli, res.MemoryMiB, res.Accelerators, usedSec)
-	if err != nil || actualCost > res.Cost {
-		actualCost = res.Cost
+	cm := fariarith.CostModelInput{
+		BasePerSec:      m.cost.BasePerSec,
+		CpuCorePerSec:   m.cost.CPUCorePerSec,
+		MemoryGibPerSec: m.cost.MemoryGiBPerSec,
 	}
-	return actualCost, res.Cost - actualCost
+	elapsed := now.Sub(res.CreatedAt)
+	sameInstant := res.CreatedAt.Add(elapsed).Equal(now)
+	out, err := fariarith.TryUsedCostAndRefund(cm, res.CPUMilli, res.MemoryMiB, items, res.DurationSeconds, res.Cost, int64(elapsed), sameInstant)
+	if err != nil {
+		return res.Cost, 0
+	}
+	return out.ActualCost, out.Refund
 }
 
 func (s *Scheduler) trimRequestHistoryLocked() {
-	if s.maxRequestHistory <= 0 {
+	if s.maxRequestHistory <= 0 || len(s.byRequestID)-len(s.active) <= s.maxRequestHistory {
 		return
 	}
-	terminal := len(s.byRequestID) - len(s.active)
-	if terminal <= s.maxRequestHistory {
-		return
-	}
-	kept := s.requestOrder[:0]
-	for _, reqID := range s.requestOrder {
+	entries := make([]fariops.ReqHistoryEntry, len(s.requestOrder))
+	for i, reqID := range s.requestOrder {
 		rec, ok := s.byRequestID[reqID]
-		if !ok {
-			continue
+		isActive := false
+		if ok {
+			_, isActive = s.active[rec.reservationID]
 		}
-		if terminal > s.maxRequestHistory {
-			if _, isActive := s.active[rec.reservationID]; !isActive {
-				delete(s.byRequestID, reqID)
-				terminal--
-				continue
-			}
-		}
-		kept = append(kept, reqID)
+		entries[i] = fariops.ReqHistoryEntry{RequestId: reqID, Exists: ok, IsActive: isActive}
 	}
-	clear(s.requestOrder[len(kept):])
-	s.requestOrder = kept
+	out, err := fariops.TryTrimRequestHistory(entries, int64(s.maxRequestHistory), int64(len(s.byRequestID)), int64(len(s.active)))
+	if err != nil || !out.ShouldTrim {
+		return
+	}
+	for _, reqID := range out.ToDelete {
+		delete(s.byRequestID, reqID)
+	}
+	s.requestOrder = out.KeptOrder
 }
 
 func inactiveStatusError(res *Reservation) error {
-	switch res.Status {
-	case StatusReleased:
+	code := fariops.InactiveStatusCode(string(res.Status))
+	switch code {
+	case "already_released":
 		return fmt.Errorf("%w: %q", ErrAlreadyReleased, res.ID)
-	case StatusExpired:
+	case "already_expired":
 		return fmt.Errorf("%w: %q", ErrAlreadyExpired, res.ID)
-	case StatusPreempted:
+	case "already_preempted":
 		return fmt.Errorf("%w: %q", ErrAlreadyPreempted, res.ID)
 	default:
 		return fmt.Errorf("%w: reservation %q has unknown status %q", ErrCorruptState, res.ID, res.Status)
@@ -95,8 +96,7 @@ func inactiveStatusError(res *Reservation) error {
 func (s *Scheduler) ReleaseFenced(reservationID string, fenceToken uint64) (Reservation, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now := s.clock.Now().UTC()
-	s.expireLocked(now)
+	s.expireLocked(s.clock.Now().UTC())
 	res, ok := s.byID[reservationID]
 	if !ok {
 		return Reservation{}, fmt.Errorf("%w: %q", ErrNotFound, reservationID)
@@ -175,56 +175,39 @@ func (s *Scheduler) extendLocked(reservationID string, fenceToken uint64, extra 
 		return Reservation{}, fmt.Errorf("%w: extended expiry timestamp overflows", err)
 	}
 	totalDur := newExpiresAt.Sub(res.CreatedAt)
-	if totalDur <= 0 || totalDur > maxReservationTTL || !res.CreatedAt.Add(totalDur).Equal(newExpiresAt) {
-		return Reservation{}, fmt.Errorf("%w: total reservation ttl exceeds maximum horizon", ErrOverflow)
+	durChk := fariops.ValidateExtendDuration(int64(extra), int64(totalDur), res.CreatedAt.Add(totalDur).Equal(newExpiresAt))
+	if !durChk.F0 {
+		return Reservation{}, mapSchedErr(durChk.F1, durChk.F2, ErrOverflow)
 	}
-	newBillableSec, err := ceilSeconds(totalDur)
-	if err != nil {
-		return Reservation{}, err
-	}
+	newBillableSec := durChk.F3
 	m := s.machines[res.MachineID]
 	newCost, err := estimateMachineCost(m, res.CPUMilli, res.MemoryMiB, res.Accelerators, newBillableSec)
 	if err != nil {
 		return Reservation{}, err
 	}
-	if res.MaxBudget > 0 && newCost > res.MaxBudget {
-		return Reservation{}, fmt.Errorf("%w: extended cost %d exceeds max_budget %d", ErrBudgetExceeded, newCost, res.MaxBudget)
-	}
-	delta := newCost - res.Cost
-	if delta < 0 {
-		delta = 0
-	}
-	budgetExceeded, overflow := s.checkBudgetLocked(res.Owner, 0, delta)
-	if overflow {
-		return Reservation{}, ErrOverflow
-	}
-	if budgetExceeded {
-		return Reservation{}, ErrBudgetExceeded
-	}
-	newOwnerSpent, err := checkedAddInt64(s.ownerSpent[res.Owner], delta)
-	if err != nil {
-		return Reservation{}, ErrOverflow
-	}
-	newTotalSpent, err := checkedAddInt64(s.totalSpent, delta)
-	if err != nil {
-		return Reservation{}, ErrOverflow
+	ownerLimit, hasOwnerLimit := s.ownerBudgets[res.Owner]
+	extOut := fariops.CheckExtendBudgetAndTotals(
+		res.MaxBudget, res.Cost, newCost,
+		s.ownerSpent[res.Owner], hasOwnerLimit, ownerLimit,
+		s.totalSpent, s.totalBudget, newBillableSec,
+	)
+	if !extOut.Ok {
+		return Reservation{}, mapSchedErr(extOut.ErrCode, extOut.Message, ErrBudgetExceeded)
 	}
 
 	res.ExpiresAt = newExpiresAt
-	res.DurationSeconds = newBillableSec
+	res.DurationSeconds = extOut.BillableSec
 	res.Cost = newCost
 	res.FinalCost = newCost
-	s.ownerSpent[res.Owner] = newOwnerSpent
-	s.totalSpent = newTotalSpent
+	s.ownerSpent[res.Owner] = extOut.NewOwnerSpent
+	s.totalSpent = extOut.NewTotalSpent
 	return cloneReservation(res), nil
 }
 
 // ReserveWithPreemption attempts Reserve first and, if blocked by
 // ErrInsufficientCapacity or ErrBudgetExceeded, atomically evicts the smallest
 // deterministic set of strictly lower-priority Preemptible active reservations
-// on a single statically eligible machine (lowest priority, newest created_at,
-// lexicographical id) to place req. Returns the granted reservation and the
-// preempted victims (refunded pro-rata at the current clock time).
+// on a single statically eligible machine.
 func (s *Scheduler) ReserveWithPreemption(req ReserveRequest) (Reservation, []Reservation, error) {
 	nr, err := s.normalizeRequest(req)
 	if err != nil {
@@ -247,14 +230,21 @@ func (s *Scheduler) ReserveWithPreemption(req ReserveRequest) (Reservation, []Re
 	origErr := err
 
 	baseState := s.exportStateLocked()
+	activeRecs := make([]fariops.PreemptibleResRec, 0, len(s.active))
+	for _, res := range s.active {
+		activeRecs = append(activeRecs, fariops.PreemptibleResRec{
+			Id:          res.ID,
+			MachineId:   res.MachineID,
+			Priority:    res.Priority,
+			CreatedSec:  res.CreatedAt.Unix(),
+			CreatedNsec: int64(res.CreatedAt.Nanosecond()),
+			Preemptible: res.Preemptible,
+		})
+	}
+
 	type planChoice struct {
-		machineID     string
-		victimIDs     []string
-		maxVictimPrio int64
-		cost          int64
-		accelWaste    int64
-		residualPPM   uint64
-		found         bool
+		rec       fariops.PreemptionChoiceRec
+		victimIDs []string
 	}
 	var best planChoice
 
@@ -263,31 +253,10 @@ func (s *Scheduler) ReserveWithPreemption(req ReserveRequest) (Reservation, []Re
 		if !matchesStaticConstraints(m, nr) {
 			continue
 		}
-		var eligible []*Reservation
-		for _, res := range s.active {
-			if res.MachineID == mid && res.Preemptible && res.Priority < nr.priority {
-				eligible = append(eligible, res)
-			}
-		}
-		if len(eligible) == 0 {
+		eligible, err := fariops.TrySortPreemptibleForMachine(activeRecs, mid, nr.priority)
+		if err != nil || len(eligible) == 0 {
 			continue
 		}
-		slices.SortFunc(eligible, func(a, b *Reservation) int {
-			if a.Priority != b.Priority {
-				if a.Priority < b.Priority {
-					return -1
-				}
-				return 1
-			}
-			if !a.CreatedAt.Equal(b.CreatedAt) {
-				if a.CreatedAt.After(b.CreatedAt) {
-					return -1
-				}
-				return 1
-			}
-			return strings.Compare(a.ID, b.ID)
-		})
-
 		excluded := make(map[string]struct{}, len(s.machineOrder)-1)
 		for _, other := range s.machineOrder {
 			if other != mid {
@@ -305,43 +274,35 @@ func (s *Scheduler) ReserveWithPreemption(req ReserveRequest) (Reservation, []Re
 			if i == 0 || v.Priority > maxPrio {
 				maxPrio = v.Priority
 			}
-			picked = append(picked, v.ID)
-			tmp.preemptLocked(v.ID, "pending", now)
+			picked = append(picked, v.Id)
+			tmp.preemptLocked(v.Id, "pending", now)
 			cand, cErr := tmp.selectCandidateLocked(nr, excluded)
 			if cErr != nil {
 				continue
 			}
-			choice := planChoice{
-				machineID:     mid,
-				victimIDs:     slices.Clone(picked),
-				maxVictimPrio: maxPrio,
-				cost:          cand.cost,
-				accelWaste:    cand.accelWaste,
-				residualPPM:   cand.residualPPM,
-				found:         true,
+			choiceRec := fariops.PreemptionChoiceRec{
+				Found:         true,
+				MachineId:     mid,
+				VictimCount:   int64(len(picked)),
+				MaxVictimPrio: maxPrio,
+				Cost:          cand.cost,
+				AccelWaste:    cand.accelWaste,
+				ResidualPpm:   cand.residualPPM,
 			}
-			if !best.found ||
-				len(choice.victimIDs) < len(best.victimIDs) ||
-				(len(choice.victimIDs) == len(best.victimIDs) && choice.maxVictimPrio < best.maxVictimPrio) ||
-				(len(choice.victimIDs) == len(best.victimIDs) && choice.maxVictimPrio == best.maxVictimPrio &&
-					candidateBetter(
-						scoredCandidate{machine: m, cost: choice.cost, accelWaste: choice.accelWaste, residualPPM: choice.residualPPM},
-						scoredCandidate{machine: s.machines[best.machineID], cost: best.cost, accelWaste: best.accelWaste, residualPPM: best.residualPPM},
-						nr.packing,
-					)) {
-				best = choice
+			if fariops.PreemptionPlanBetter(choiceRec, best.rec, string(nr.packing)) {
+				best = planChoice{rec: choiceRec, victimIDs: slices.Clone(picked)}
 			}
 			break
 		}
 	}
 
-	if !best.found {
+	if !best.rec.Found {
 		return Reservation{}, nil, origErr
 	}
 
 	excluded := make(map[string]struct{}, len(s.machineOrder)-1)
 	for _, other := range s.machineOrder {
-		if other != best.machineID {
+		if other != best.rec.MachineId {
 			excluded[other] = struct{}{}
 		}
 	}
@@ -384,30 +345,34 @@ func (s *Scheduler) preemptLocked(reservationID, preemptedBy string, now time.Ti
 	return res
 }
 
-// ReserveGroup places all requests in reqs atomically under groupID. If any
-// request fails, all earlier placements in the call are rolled back. Replaying
-// the exact same groupID and normalized requests returns the original
-// reservations with Replayed=true; partial overlap returns ErrRequestConflict.
+// ReserveGroup places all requests in reqs atomically under groupID.
 func (s *Scheduler) ReserveGroup(groupID string, reqs []ReserveRequest, opts GroupOptions) ([]Reservation, error) {
-	if strings.TrimSpace(groupID) == "" || groupID != strings.TrimSpace(groupID) {
-		return nil, fmt.Errorf("%w: group_id must be non-empty without surrounding whitespace", ErrInvalidRequest)
-	}
-	if len(reqs) == 0 {
-		return nil, fmt.Errorf("%w: group must contain at least one request", ErrInvalidRequest)
-	}
-
+	reqIDs := make([]string, len(reqs))
 	normalized := make([]normalizedRequest, len(reqs))
-	seen := make(map[string]struct{}, len(reqs))
 	for i, req := range reqs {
 		nr, err := s.normalizeRequest(req)
 		if err != nil {
 			return nil, fmt.Errorf("group request[%d]: %w", i, err)
 		}
-		if _, dup := seen[nr.requestID]; dup {
-			return nil, fmt.Errorf("%w: duplicate request_id %q in group %q", ErrInvalidRequest, nr.requestID, groupID)
-		}
-		seen[nr.requestID] = struct{}{}
 		normalized[i] = nr
+		reqIDs[i] = nr.requestID
+	}
+	if len(reqs) > 0 {
+		chk, err := fariops.TryValidateGroupInputs(groupID, reqIDs)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrInvalidRequest, err)
+		}
+		if !chk.Ok {
+			return nil, mapSchedErr(chk.ErrCode, chk.Message, ErrInvalidRequest)
+		}
+	} else {
+		chk, err := fariops.TryValidateGroupInputs(groupID, nil)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrInvalidRequest, err)
+		}
+		if !chk.Ok {
+			return nil, mapSchedErr(chk.ErrCode, chk.Message, ErrInvalidRequest)
+		}
 	}
 
 	s.mu.Lock()
@@ -486,14 +451,44 @@ func (s *Scheduler) UpsertMachine(m Machine) error {
 		clusterMem += other.memTotal
 		clusterAccel += other.accelTotalUnits
 	}
-	if _, err := checkedAddInt64(clusterCPU, m.CPUMilli); err != nil {
-		return fmt.Errorf("%w: cluster total cpu_milli overflows", err)
+
+	cur, exists := s.machines[m.ID]
+	controlsOK := true
+	var curCPUUsed, curMemUsed int64
+	var oldPools []fariops.UpsertOldPool
+	if exists {
+		curCPUUsed, curMemUsed = cur.cpuUsed, cur.memUsed
+		for _, r := range s.active {
+			if r.MachineID == m.ID && !controlsMatch(m.Controls, r.Grants, r.CPUMilli, r.MemoryMiB) {
+				controlsOK = false
+				break
+			}
+		}
+		oldPools = make([]fariops.UpsertOldPool, len(cur.accelOrder))
+		for i, model := range cur.accelOrder {
+			oldA := cur.accels[model]
+			maxDev := int64(-1)
+			for devID := range oldA.usedDevices {
+				if devID > maxDev {
+					maxDev = devID
+				}
+			}
+			oldPools[i] = fariops.UpsertOldPool{Model: model, VramMib: oldA.vramMiB, Used: oldA.used, MaxUsedDev: maxDev}
+		}
 	}
-	if _, err := checkedAddInt64(clusterMem, m.MemoryMiB); err != nil {
-		return fmt.Errorf("%w: cluster total memory_mib overflows", err)
+	newPools := make([]fariops.UpsertNewPool, len(m.Accelerators))
+	for i, a := range m.Accelerators {
+		newPools[i] = fariops.UpsertNewPool{Model: a.Model, VramMib: a.VRAMMiB, Total: a.Count}
 	}
-	if _, err := checkedAddInt64(clusterAccel, newAccelTotal); err != nil {
-		return fmt.Errorf("%w: cluster total accelerator count overflows", err)
+	uOut, err := fariops.TryValidateUpsertMachineState(
+		clusterCPU, clusterMem, clusterAccel, m.CPUMilli, m.MemoryMiB, newAccelTotal,
+		exists, controlsOK, curCPUUsed, curMemUsed, oldPools, newPools,
+	)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidInventory, err)
+	}
+	if !uOut.Ok {
+		return mapSchedErr(uOut.ErrCode, uOut.Message, ErrMachineBusy)
 	}
 
 	next := &machineState{
@@ -522,38 +517,13 @@ func (s *Scheduler) UpsertMachine(m Machine) error {
 	}
 	slices.Sort(next.accelOrder)
 
-	if cur, exists := s.machines[m.ID]; exists {
-		for _, r := range s.active {
-			if r.MachineID == m.ID && !controlsMatch(next.controls, r.Grants, r.CPUMilli, r.MemoryMiB) {
-				return fmt.Errorf("%w: cannot remove active grant controls on %q", ErrMachineBusy, m.ID)
-			}
-		}
-		if m.CPUMilli < cur.cpuUsed {
-			return fmt.Errorf("%w: machine %q cpu_milli %d below used %d", ErrMachineBusy, m.ID, m.CPUMilli, cur.cpuUsed)
-		}
-		if m.MemoryMiB < cur.memUsed {
-			return fmt.Errorf("%w: machine %q memory_mib %d below used %d", ErrMachineBusy, m.ID, m.MemoryMiB, cur.memUsed)
-		}
+	if exists {
 		for _, model := range cur.accelOrder {
 			oldA := cur.accels[model]
 			if oldA.used == 0 {
 				continue
 			}
-			newA, ok := next.accels[model]
-			if !ok {
-				return fmt.Errorf("%w: machine %q cannot remove in-use accelerator %q", ErrMachineBusy, m.ID, model)
-			}
-			if newA.total < oldA.used {
-				return fmt.Errorf("%w: machine %q accelerator %q count %d below used %d", ErrMachineBusy, m.ID, model, newA.total, oldA.used)
-			}
-			if newA.vramMiB < oldA.vramMiB {
-				return fmt.Errorf("%w: machine %q accelerator %q vram_mib %d below active %d", ErrMachineBusy, m.ID, model, newA.vramMiB, oldA.vramMiB)
-			}
-			for devID := range oldA.usedDevices {
-				if devID >= newA.total {
-					return fmt.Errorf("%w: machine %q accelerator %q device %d still allocated", ErrMachineBusy, m.ID, model, devID)
-				}
-			}
+			newA := next.accels[model]
 			newA.used = oldA.used
 			if len(oldA.usedDevices) > 0 {
 				newA.usedDevices = make(map[int64]struct{}, len(oldA.usedDevices))
@@ -584,14 +554,13 @@ func (s *Scheduler) RemoveMachine(id string) error {
 	defer s.mu.Unlock()
 	s.expireLocked(s.clock.Now().UTC())
 	m, ok := s.machines[id]
-	if !ok {
-		return fmt.Errorf("%w: machine %q", ErrNotFound, id)
+	var activeCnt int64
+	if ok {
+		activeCnt = int64(m.activeCount)
 	}
-	if m.activeCount > 0 {
-		return fmt.Errorf("%w: machine %q has %d active reservation(s)", ErrMachineBusy, id, m.activeCount)
-	}
-	if len(s.machines) <= 1 {
-		return fmt.Errorf("%w: cannot remove the last machine %q", ErrInvalidInventory, id)
+	out := fariops.ValidateRemoveMachine(ok, activeCnt, int64(len(s.machines)))
+	if !out.Ok {
+		return mapSchedErr(out.ErrCode, out.Message, ErrNotFound)
 	}
 	delete(s.machines, id)
 	idx, _ := slices.BinarySearch(s.machineOrder, id)

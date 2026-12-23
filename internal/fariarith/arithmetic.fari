@@ -1,0 +1,549 @@
+fari 5
+
+export application fariarith
+
+profile
+    name "fabrica_arith"
+    max_loop_steps 65536
+    max_alloc_bytes 2097152
+    max_call_depth 32
+end
+
+export record Int64Outcome
+    ok: Bool
+    err_code: Utf8<0, 32>
+    value: Int64
+end
+
+export record UInt128Val
+    hi: UInt64
+    lo: UInt64
+end
+
+export record AccelCostItem
+    count: Int64
+    rate_per_sec: Int64
+end
+
+export record CostModelInput
+    base_per_sec: Int64
+    cpu_core_per_sec: Int64
+    memory_gib_per_sec: Int64
+end
+
+export record RefundOutcome
+    actual_cost: Int64
+    refund: Int64
+end
+
+export record ReportEnvelope
+    schema: Utf8<0, 32>
+    project: Utf8<0, 32>
+    status: Utf8<0, 64>
+    summary: Utf8<0, 65536>
+end
+
+record DivState
+    step: UInt64
+    r: UInt64
+    q: UInt64
+    lo: UInt64
+end
+
+record AccelLoopState
+    idx: UInt64
+    total: Int64
+    err_seen: Bool
+    err_code: Utf8<0, 32>
+end
+
+pure fn max_i64() -> Int64
+    9223372036854775807i64
+end
+
+pure fn min_i64() -> Int64
+    -9223372036854775807i64 - 1i64
+end
+
+pure fn max_u64() -> UInt64
+    18446744073709551615u64
+end
+
+pure fn two32() -> UInt64
+    4294967296u64
+end
+
+pure fn ns_per_sec() -> Int64
+    1000000000i64
+end
+
+pure fn max_res_ttl_ns() -> Int64
+    3153600000000000000i64
+end
+
+pure fn i64_ok(v: Int64) -> Int64Outcome
+    Int64Outcome { ok: true, err_code: "", value: v }
+end
+
+pure fn i64_err(code: Utf8<0, 32>) -> Int64Outcome
+    Int64Outcome { ok: false, err_code: code, value: 0i64 }
+end
+
+pure fn add_u64_carry(a: UInt64, b: UInt64) -> (UInt64, UInt64)
+    let avail: UInt64 = max_u64() - b
+    if a > avail then
+        let wrapped: UInt64 = a - avail - 1u64
+        (wrapped, 1u64)
+    else
+        (a + b, 0u64)
+    end
+end
+
+export pure fn checked_add_i64(a: Int64, b: Int64) -> Int64Outcome
+    let mx: Int64 = max_i64()
+    let mn: Int64 = min_i64()
+    if b > 0i64 && a > mx - b then
+        i64_err("overflow")
+    else
+        if b < 0i64 then
+            if b == mn then
+                if a < 0i64 then
+                    i64_err("overflow")
+                else
+                    i64_ok(a + b)
+                end
+            else
+                if a < mn - b then
+                    i64_err("overflow")
+                else
+                    i64_ok(a + b)
+                end
+            end
+        else
+            i64_ok(a + b)
+        end
+    end
+end
+
+export pure fn checked_sub_i64(a: Int64, b: Int64) -> Int64Outcome
+    let mx: Int64 = max_i64()
+    let mn: Int64 = min_i64()
+    if b < 0i64 && a > mx + b then
+        i64_err("overflow")
+    else
+        if b > 0i64 && a < mn + b then
+            i64_err("overflow")
+        else
+            i64_ok(a - b)
+        end
+    end
+end
+
+export pure fn checked_mul_nonneg_i64(a: Int64, b: Int64) -> Int64Outcome
+    if a < 0i64 || b < 0i64 then
+        i64_err("invalid_request")
+    else
+        if a == 0i64 || b == 0i64 then
+            i64_ok(0i64)
+        else
+            let mx: Int64 = max_i64()
+            if a > mx / b then
+                i64_err("overflow")
+            else
+                i64_ok(a * b)
+            end
+        end
+    end
+end
+
+export pure fn mul128_u64(a: UInt64, b: UInt64) -> UInt128Val
+    let base: UInt64 = two32()
+    let a0: UInt64 = a % base
+    let a1: UInt64 = a / base
+    let b0: UInt64 = b % base
+    let b1: UInt64 = b / base
+
+    let p00: UInt64 = a0 * b0
+    let p01: UInt64 = a0 * b1
+    let p10: UInt64 = a1 * b0
+    let p11: UInt64 = a1 * b1
+
+    let m1: (UInt64, UInt64) = add_u64_carry(p01, p00 / base)
+    let m2: (UInt64, UInt64) = add_u64_carry(m1.0, p10)
+    let carry_hi: UInt64 = (m1.1 + m2.1) * base
+    let lo: UInt64 = (m2.0 % base) * base + (p00 % base)
+    let hi: UInt64 = p11 + (m2.0 / base) + carry_hi
+    UInt128Val { hi: hi, lo: lo }
+end
+
+export pure fn add128_u64(sum: UInt128Val, add_hi: UInt64, add_lo: UInt64) -> UInt128Val
+    let l: (UInt64, UInt64) = add_u64_carry(sum.lo, add_lo)
+    let h1: (UInt64, UInt64) = add_u64_carry(sum.hi, add_hi)
+    let h2: (UInt64, UInt64) = add_u64_carry(h1.0, l.1)
+    UInt128Val { hi: h2.0, lo: l.0 }
+end
+
+export pure fn add_u128_product(sum: UInt128Val, count: Int64, vram: Int64) -> UInt128Val
+    let prod: UInt128Val = mul128_u64(count as UInt64, vram as UInt64)
+    add128_u64(sum, prod.hi, prod.lo)
+end
+
+export pure fn u128_less(a: UInt128Val, b: UInt128Val) -> Bool
+    if a.hi != b.hi then
+        a.hi < b.hi
+    else
+        a.lo < b.lo
+    end
+end
+
+export pure fn u128_eq(a: UInt128Val, b: UInt128Val) -> Bool
+    a.hi == b.hi && a.lo == b.lo
+end
+
+export pure fn div128_by_64(hi: UInt64, lo: UInt64, d: UInt64) -> UInt64
+    let top_bit_mask: UInt64 = 9223372036854775808u64
+    let init: DivState = DivState { step: 0u64, r: hi, q: 0u64, lo: lo }
+    repeat max_iters 65 with st: DivState = init
+        if st.step >= 64u64 then
+            break st.q
+        end
+        let r_msb: Bool = st.r >= top_bit_mask
+        let r_shifted: UInt64 = (if r_msb then st.r - top_bit_mask else st.r) * 2u64
+        let lo_msb: Bool = st.lo >= top_bit_mask
+        let lo_bit: UInt64 = if lo_msb then 1u64 else 0u64
+        let next_lo: UInt64 = (if lo_msb then st.lo - top_bit_mask else st.lo) * 2u64
+        let r_next_raw: UInt64 = r_shifted + lo_bit
+        let q_shifted: UInt64 = st.q * 2u64
+        let pair: (UInt64, UInt64) = if r_msb then
+            let comp: UInt64 = max_u64() - d + 1u64
+            (r_next_raw + comp, q_shifted + 1u64)
+        else
+            if r_next_raw >= d then
+                (r_next_raw - d, q_shifted + 1u64)
+            else
+                (r_next_raw, q_shifted)
+            end
+        end
+        continue(DivState { step: st.step + 1u64, r: pair.0, q: pair.1, lo: next_lo })
+    end
+end
+
+export pure fn checked_ceil_div_mul_nonneg(a: Int64, b: Int64, denom: Int64) -> Int64Outcome
+    if a < 0i64 || b < 0i64 || denom <= 0i64 then
+        i64_err("invalid_request")
+    else
+        if a == 0i64 || b == 0i64 then
+            i64_ok(0i64)
+        else
+            let prod: UInt128Val = mul128_u64(a as UInt64, b as UInt64)
+            let d: UInt64 = denom as UInt64
+            let s_lo: (UInt64, UInt64) = add_u64_carry(prod.lo, d - 1u64)
+            let s_hi: (UInt64, UInt64) = add_u64_carry(prod.hi, s_lo.1)
+            if s_hi.1 != 0u64 || s_hi.0 >= d then
+                i64_err("overflow")
+            else
+                let quo: UInt64 = div128_by_64(s_hi.0, s_lo.0, d)
+                if quo > (max_i64() as UInt64) then
+                    i64_err("overflow")
+                else
+                    i64_ok(quo as Int64)
+                end
+            end
+        end
+    end
+end
+
+export pure fn ratio_ppm(part: Int64, total: Int64) -> UInt64
+    let scale: UInt64 = 1000000u64
+    if total <= 0i64 || part <= 0i64 then
+        0u64
+    else
+        if part >= total then
+            scale
+        else
+            let prod: UInt128Val = mul128_u64(part as UInt64, scale)
+            div128_by_64(prod.hi, prod.lo, total as UInt64)
+        end
+    end
+end
+
+export pure fn duration_ns_from_seconds(sec: Int64) -> Int64Outcome
+    if sec <= 0i64 then
+        i64_err("invalid_request")
+    else
+        let max_sec: Int64 = max_i64() / ns_per_sec()
+        if sec > max_sec then
+            i64_err("overflow")
+        else
+            i64_ok(sec * ns_per_sec())
+        end
+    end
+end
+
+export pure fn ceil_seconds_from_ns(d_ns: Int64) -> Int64Outcome
+    if d_ns <= 0i64 then
+        i64_err("invalid_request")
+    else
+        let unit: Int64 = ns_per_sec()
+        let base: Int64 = d_ns / unit
+        if d_ns % unit != 0i64 then
+            checked_add_i64(base, 1i64)
+        else
+            i64_ok(base)
+        end
+    end
+end
+
+export pure fn validate_ttl_ns(ttl_ns: Int64) -> Int64Outcome
+    if ttl_ns <= 0i64 then
+        i64_err("invalid_request")
+    else
+        if ttl_ns > max_res_ttl_ns() then
+            i64_err("overflow")
+        else
+            i64_ok(ttl_ns)
+        end
+    end
+end
+
+export pure fn packing_valid(p: Utf8<0, 64>) -> Bool
+    str_eq(p, "") || str_eq(p, "best_fit") || str_eq(p, "least_allocated") || str_eq(p, "lowest_cost")
+end
+
+export pure fn normalize_packing(p: Utf8<0, 64>) -> Utf8<0, 64>
+    if str_eq(p, "") then
+        "best_fit"
+    else
+        p
+    end
+end
+
+export pure fn status_valid(s: Utf8<0, 64>) -> Bool
+    str_eq(s, "active") || str_eq(s, "released") || str_eq(s, "expired") || str_eq(s, "preempted")
+end
+
+export pure fn report_status_valid(s: Utf8<0, 64>) -> Bool
+    str_eq(s, "ok") || str_eq(s, "attention") || str_eq(s, "error")
+end
+
+export pure fn new_report_envelope(status: Utf8<0, 64>, summary: Utf8<0, 65536>) -> ReportEnvelope
+    ReportEnvelope {
+        schema: "agent-report/v1",
+        project: "fabrica",
+        status: status,
+        summary: summary
+    }
+end
+
+pure fn add_accel_step(
+    st: AccelLoopState,
+    item: AccelCostItem,
+    duration_sec: Int64,
+    limit: UInt64
+) -> AccelLoopState
+    let ap: Int64Outcome = checked_mul_nonneg_i64(item.count, item.rate_per_sec)
+    if !ap.ok then
+        AccelLoopState { idx: limit, total: 0i64, err_seen: true, err_code: ap.err_code }
+    else
+        let ac: Int64Outcome = checked_mul_nonneg_i64(ap.value, duration_sec)
+        if !ac.ok then
+            AccelLoopState { idx: limit, total: 0i64, err_seen: true, err_code: ac.err_code }
+        else
+            let s3: Int64Outcome = checked_add_i64(st.total, ac.value)
+            if !s3.ok then
+                AccelLoopState { idx: limit, total: 0i64, err_seen: true, err_code: s3.err_code }
+            else
+                AccelLoopState { idx: st.idx + 1u64, total: s3.value, err_seen: false, err_code: "" }
+            end
+        end
+    end
+end
+
+export pure fn estimate_machine_cost(
+    cost_model: CostModelInput,
+    cpu_milli: Int64,
+    mem_mib: Int64,
+    accels: Seq<AccelCostItem, 0, 4096>,
+    duration_sec: Int64
+) -> Int64Outcome
+    if duration_sec == 0i64 then
+        i64_ok(0i64)
+    else
+        if duration_sec < 0i64 then
+            i64_err("invalid_request")
+        else
+            let base_out: Int64Outcome = checked_mul_nonneg_i64(cost_model.base_per_sec, duration_sec)
+            let cpu_rate: Int64Outcome = if base_out.ok then checked_ceil_div_mul_nonneg(cpu_milli, cost_model.cpu_core_per_sec, 1000i64) else base_out end
+            let cpu_cost: Int64Outcome = if cpu_rate.ok then checked_mul_nonneg_i64(cpu_rate.value, duration_sec) else cpu_rate end
+            let s1: Int64Outcome = if cpu_cost.ok then checked_add_i64(base_out.value, cpu_cost.value) else cpu_cost end
+            let mem_rate: Int64Outcome = if s1.ok then checked_ceil_div_mul_nonneg(mem_mib, cost_model.memory_gib_per_sec, 1024i64) else s1 end
+            let mem_cost: Int64Outcome = if mem_rate.ok then checked_mul_nonneg_i64(mem_rate.value, duration_sec) else mem_rate end
+            let s2: Int64Outcome = if mem_cost.ok then checked_add_i64(s1.value, mem_cost.value) else mem_cost end
+            if !s2.ok then
+                s2
+            else
+                let n: UInt64 = accels.len()
+                let init_st: AccelLoopState = AccelLoopState { idx: 0u64, total: s2.value, err_seen: false, err_code: "" }
+                let fin: AccelLoopState = repeat max_iters 4097 with st: AccelLoopState = init_st
+                    if st.err_seen || st.idx >= n then
+                        break st
+                    end
+                    let next_st: AccelLoopState = match accels.get(st.idx)
+                        Some(item) -> add_accel_step(st, item, duration_sec, n)
+                        None -> AccelLoopState { idx: n, total: st.total, err_seen: false, err_code: "" }
+                    end
+                    continue(next_st)
+                end
+                if fin.err_seen then
+                    i64_err(fin.err_code)
+                else
+                    i64_ok(fin.total)
+                end
+            end
+        end
+    end
+end
+
+export pure fn used_cost_and_refund(
+    cost_model: CostModelInput,
+    cpu_milli: Int64,
+    mem_mib: Int64,
+    accels: Seq<AccelCostItem, 0, 4096>,
+    res_duration_sec: Int64,
+    res_cost: Int64,
+    elapsed_ns: Int64,
+    same_instant: Bool
+) -> RefundOutcome
+    let used_sec: Int64 = if elapsed_ns > 0i64 then
+        if !same_instant then
+            res_duration_sec
+        else
+            let c: Int64Outcome = ceil_seconds_from_ns(elapsed_ns)
+            if !c.ok || c.value > res_duration_sec then
+                res_duration_sec
+            else
+                c.value
+            end
+        end
+    else
+        0i64
+    end
+    let est: Int64Outcome = estimate_machine_cost(cost_model, cpu_milli, mem_mib, accels, used_sec)
+    let actual: Int64 = if !est.ok || est.value > res_cost then res_cost else est.value
+    RefundOutcome {
+        actual_cost: actual,
+        refund: res_cost - actual
+    }
+end
+
+export pure fn error_code_str(tag: Utf8<0, 64>) -> Utf8<0, 64>
+    if str_eq(tag, "") then
+        ""
+    else
+        if str_eq(tag, "invalid_inventory") then
+            "invalid_inventory"
+        else
+            if str_eq(tag, "invalid_request") then
+                "invalid_request"
+            else
+                if str_eq(tag, "request_conflict") then
+                    "request_conflict"
+                else
+                    if str_eq(tag, "no_matching_machine") then
+                        "no_matching_machine"
+                    else
+                        if str_eq(tag, "insufficient_capacity") then
+                            "insufficient_capacity"
+                        else
+                            if str_eq(tag, "budget_exceeded") then
+                                "budget_exceeded"
+                            else
+                                if str_eq(tag, "overflow") then
+                                    "overflow"
+                                else
+                                    if str_eq(tag, "not_found") then
+                                        "not_found"
+                                    else
+                                        if str_eq(tag, "already_released") then
+                                            "already_released"
+                                        else
+                                            if str_eq(tag, "already_expired") then
+                                                "already_expired"
+                                            else
+                                                if str_eq(tag, "already_preempted") then
+                                                    "already_preempted"
+                                                else
+                                                    if str_eq(tag, "fenced") then
+                                                        "fenced"
+                                                    else
+                                                        if str_eq(tag, "corrupt_state") then
+                                                            "corrupt_state"
+                                                        else
+                                                            if str_eq(tag, "machine_busy") then
+                                                                "machine_busy"
+                                                            else
+                                                                if str_eq(tag, "persistence_unsupported") then
+                                                                    "persistence_unsupported"
+                                                                else
+                                                                    "error"
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+export pure fn prop_add_sub_roundtrip(x: Int64) -> Bool
+    let s: Int64Outcome = checked_add_i64(x, 1000i64)
+    let r: Int64Outcome = checked_sub_i64(s.value, 1000i64)
+    s.ok && r.ok && r.value == x
+end
+
+export pure fn check_arith_add_overflow(a: Int64, b: Int64) -> Bool
+    let o: Int64Outcome = checked_add_i64(a, b)
+    !o.ok && str_eq(o.err_code, "overflow")
+end
+
+export pure fn check_arith_sub_overflow(a: Int64, b: Int64) -> Bool
+    let o: Int64Outcome = checked_sub_i64(a, b)
+    !o.ok && str_eq(o.err_code, "overflow")
+end
+
+export pure fn check_arith_mul_overflow(a: Int64, b: Int64) -> Bool
+    let o: Int64Outcome = checked_mul_nonneg_i64(a, b)
+    !o.ok && str_eq(o.err_code, "overflow")
+end
+
+export pure fn check_ceil_128() -> Bool
+    let o: Int64Outcome = checked_ceil_div_mul_nonneg(9000000000000000000i64, 5000000000000000000i64, 9000000000000000000i64)
+    o.ok && o.value == 5000000000000000000i64 && ratio_ppm(4000i64, 8000i64) == 500000u64
+end
+
+export pure fn check_cost_and_refund_ok() -> Bool
+    let cm: CostModelInput = CostModelInput { base_per_sec: 1i64, cpu_core_per_sec: 1i64, memory_gib_per_sec: 0i64 }
+    let ec: Int64Outcome = estimate_machine_cost(cm, 4000i64, 8192i64, [AccelCostItem { count: 1i64, rate_per_sec: 10i64 }], 60i64)
+    let rf: RefundOutcome = used_cost_and_refund(cm, 2000i64, 4096i64, [], 40i64, 120i64, 10000000000i64, true)
+    let d: Int64Outcome = duration_ns_from_seconds(60i64)
+    let cs: Int64Outcome = ceil_seconds_from_ns(1000000001i64)
+    ec.ok && ec.value == 900i64 && rf.actual_cost == 30i64 && rf.refund == 90i64 && d.ok && d.value == 60000000000i64 && cs.ok && cs.value == 2i64
+end
+
+export pure fn check_packing_and_report_ok() -> Bool
+    let rep: ReportEnvelope = new_report_envelope("ok", "done")
+    let p_ok: Bool = str_eq(normalize_packing(""), "best_fit") && packing_valid("lowest_cost") && !packing_valid("bad")
+    let s_ok: Bool = status_valid("active") && !status_valid("unknown") && report_status_valid("attention")
+    let e_ok: Bool = str_eq(error_code_str("fenced"), "fenced") && str_eq(error_code_str("unknown"), "error")
+    p_ok && s_ok && e_ok && str_eq(rep.schema, "agent-report/v1") && str_eq(rep.project, "fabrica")
+end
+

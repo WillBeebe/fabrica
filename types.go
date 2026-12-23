@@ -4,6 +4,8 @@ import (
 	"errors"
 	"sync"
 	"time"
+
+	"github.com/WillBeebe/fabrica/internal/fariarith"
 )
 
 // Sentinel errors returned by Scheduler and validation operations.
@@ -42,20 +44,17 @@ const (
 
 // Valid reports whether p is a supported packing policy.
 func (p PackingPolicy) Valid() bool {
-	switch p {
-	case "", PackingBestFit, PackingLeastAllocated, PackingLowestCost:
-		return true
-	default:
-		return false
-	}
+	ok, err := fariarith.TryPackingValid(string(p))
+	return err == nil && ok
 }
 
 // normalized returns p with empty string defaulted to PackingBestFit.
 func (p PackingPolicy) normalized() PackingPolicy {
-	if p == "" {
+	out, err := fariarith.TryNormalizePacking(string(p))
+	if err != nil {
 		return PackingBestFit
 	}
-	return p
+	return PackingPolicy(out)
 }
 
 // ReservationStatus describes the lifecycle state of a reservation.

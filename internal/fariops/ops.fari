@@ -1,0 +1,487 @@
+fari 5
+
+export application fariops
+
+profile
+    name "fabrica_ops"
+    max_loop_steps 262144
+    max_alloc_bytes 8388608
+    max_call_depth 32
+end
+
+export record ValidateOutcome
+    ok: Bool
+    err_code: Utf8<0, 32>
+    message: Utf8<0, 512>
+end
+
+export record ReqHistoryEntry
+    request_id: Utf8<0, 4096>
+    exists: Bool
+    is_active: Bool
+end
+
+export record TrimHistoryOut
+    should_trim: Bool
+    to_delete: Seq<Utf8<0, 4096>, 0, 8192>
+    kept_order: Seq<Utf8<0, 4096>, 0, 8192>
+end
+
+export record ExtendCheckOut
+    ok: Bool
+    err_code: Utf8<0, 32>
+    message: Utf8<0, 512>
+    billable_sec: Int64
+    delta: Int64
+    new_owner_spent: Int64
+    new_total_spent: Int64
+end
+
+export record PreemptibleResRec
+    id: Utf8<0, 4096>
+    machine_id: Utf8<0, 4096>
+    priority: Int64
+    created_sec: Int64
+    created_nsec: Int64
+    preemptible: Bool
+end
+
+export record PreemptionChoiceRec
+    found: Bool
+    machine_id: Utf8<0, 4096>
+    victim_count: Int64
+    max_victim_prio: Int64
+    cost: Int64
+    accel_waste: Int64
+    residual_ppm: UInt64
+end
+
+export record UpsertOldPool
+    model: Utf8<0, 4096>
+    vram_mib: Int64
+    used: Int64
+    max_used_dev: Int64
+end
+
+export record UpsertNewPool
+    model: Utf8<0, 4096>
+    vram_mib: Int64
+    total: Int64
+end
+
+record AssignDevSt
+    dev: Int64
+    limit: Int64
+    ids: Seq<Int64, 0, 1024>
+end
+
+record TrimAcc
+    terminal: Int64
+    to_delete: Seq<Utf8<0, 4096>, 0, 8192>
+    kept: Seq<Utf8<0, 4096>, 0, 8192>
+end
+
+pure fn max_i64() -> Int64
+    9223372036854775807i64
+end
+
+pure fn min_i64() -> Int64
+    -9223372036854775807i64 - 1i64
+end
+
+pure fn ns_per_sec() -> Int64
+    1000000000i64
+end
+
+pure fn max_res_ttl_ns() -> Int64
+    3153600000000000000i64
+end
+
+pure fn ok_v() -> ValidateOutcome
+    ValidateOutcome { ok: true, err_code: "", message: "" }
+end
+
+pure fn err_v(code: Utf8<0, 32>, msg: Utf8<0, 512>) -> ValidateOutcome
+    ValidateOutcome { ok: false, err_code: code, message: msg }
+end
+
+pure fn add_i64(a: Int64, b: Int64) -> (Bool, Int64)
+    let mx: Int64 = max_i64()
+    let mn: Int64 = min_i64()
+    if b > 0i64 && a > mx - b then
+        (false, 0i64)
+    else
+        if b < 0i64 && a < mn - b then
+            (false, 0i64)
+        else
+            (true, a + b)
+        end
+    end
+end
+
+pure fn str_cmp(a: Utf8<0, 4096>, b: Utf8<0, 4096>) -> Int8
+    let la: UInt64 = a.byte_len()
+    let lb: UInt64 = b.byte_len()
+    let n: UInt64 = if la < lb then la else lb end
+    let d: Int8 = repeat max_iters 4097 with i: UInt64 = 0u64
+        if i >= n then
+            break 0i8
+        end
+        let ba: UInt8 = a.byte_at(i).unwrap_or(0u8)
+        let bb: UInt8 = b.byte_at(i).unwrap_or(0u8)
+        if ba < bb then
+            break -1i8
+        end
+        if ba > bb then
+            break 1i8
+        end
+        continue(i + 1u64)
+    end
+    if d != 0i8 then
+        d
+    else
+        if la < lb then -1i8 else if la > lb then 1i8 else 0i8 end end
+    end
+end
+
+pure fn trimmed_nonempty(s: Utf8<0, 4096>) -> Bool
+    s.byte_len() > 0u64 && str_eq(s.trim(), s)
+end
+
+pure fn append_i64_1024(xs: Seq<Int64, 0, 1024>, v: Int64) -> Seq<Int64, 0, 1024>
+    let r: Result<Seq<Int64, 0, 1024>, Unit> = xs.append(v)
+    match r
+        Ok(s) -> s
+        Err(_) -> xs
+    end
+end
+
+pure fn append_str_8192(xs: Seq<Utf8<0, 4096>, 0, 8192>, v: Utf8<0, 4096>) -> Seq<Utf8<0, 4096>, 0, 8192>
+    let r: Result<Seq<Utf8<0, 4096>, 0, 8192>, Unit> = xs.append(v)
+    match r
+        Ok(s) -> s
+        Err(_) -> xs
+    end
+end
+
+pure fn set_add_i64_4096(s: Set<Int64, 4096>, v: Int64) -> Set<Int64, 4096>
+    let r: Result<Set<Int64, 4096>, Unit> = s.add(v)
+    match r
+        Ok(ns) -> ns
+        Err(_) -> s
+    end
+end
+
+export pure fn assign_device_ids(total: Int64, used_count: Int64, used_devices: Seq<Int64, 0, 4096>, count: Int64) -> Seq<Int64, 0, 1024>
+    if count <= 0i64 || count > 1024i64 || (used_devices.len() as Int64) != used_count then
+        []
+    else
+        let used_set: Set<Int64, 4096> = fold used_devices init set_new<Int64, 4096>() max_steps 4096 |s, d|
+            fold_continue(set_add_i64_4096(s, d))
+        end
+        let sum_need: (Bool, Int64) = add_i64(used_count, count)
+        let lim: Int64 = if !sum_need.0 || sum_need.1 > total then total else sum_need.1 end
+        let fin: Seq<Int64, 0, 1024> = repeat max_iters 4097 with st: AssignDevSt = AssignDevSt { dev: 0i64, limit: lim, ids: [; cap 1024] }
+            if (st.ids.len() as Int64) >= count || st.dev >= st.limit then
+                break st.ids
+            end
+            let next_ids: Seq<Int64, 0, 1024> = if used_set.has(st.dev) then
+                st.ids
+            else
+                append_i64_1024(st.ids, st.dev)
+            end
+            continue(AssignDevSt { dev: st.dev + 1i64, limit: st.limit, ids: next_ids })
+        end
+        if (fin.len() as Int64) != count then [] else fin end
+    end
+end
+
+export pure fn inactive_status_code(status: Utf8<0, 64>) -> Utf8<0, 32>
+    if str_eq(status, "released") then
+        "already_released"
+    else
+        if str_eq(status, "expired") then
+            "already_expired"
+        else
+            if str_eq(status, "preempted") then "already_preempted" else "corrupt_state" end
+        end
+    end
+end
+
+export pure fn trim_request_history(
+    order: Seq<ReqHistoryEntry, 0, 8192>,
+    max_history: Int64,
+    total_records: Int64,
+    active_count: Int64
+) -> TrimHistoryOut
+    let term_init: Int64 = total_records - active_count
+    if max_history <= 0i64 || term_init <= max_history then
+        TrimHistoryOut { should_trim: false, to_delete: [], kept_order: [] }
+    else
+        let fin: TrimAcc = fold order init TrimAcc { terminal: term_init, to_delete: [; cap 8192], kept: [; cap 8192] } max_steps 8192 |acc, item|
+            if !item.exists then
+                fold_continue(acc)
+            else
+                if acc.terminal > max_history && !item.is_active then
+                    fold_continue(TrimAcc {
+                        terminal: acc.terminal - 1i64,
+                        to_delete: append_str_8192(acc.to_delete, item.request_id),
+                        kept: acc.kept
+                    })
+                else
+                    fold_continue(TrimAcc {
+                        terminal: acc.terminal,
+                        to_delete: acc.to_delete,
+                        kept: append_str_8192(acc.kept, item.request_id)
+                    })
+                end
+            end
+        end
+        TrimHistoryOut { should_trim: true, to_delete: fin.to_delete, kept_order: fin.kept }
+    end
+end
+
+export pure fn validate_extend_duration(extra_ns: Int64, total_dur_ns: Int64, ttl_matches: Bool) -> (Bool, Utf8<0, 32>, Utf8<0, 512>, Int64)
+    if extra_ns <= 0i64 then
+        (false, "invalid_request", "extension duration must be positive", 0i64)
+    else
+        if total_dur_ns <= 0i64 || total_dur_ns > max_res_ttl_ns() || !ttl_matches then
+            (false, "overflow", "total reservation ttl exceeds maximum horizon", 0i64)
+        else
+            let unit: Int64 = ns_per_sec()
+            let base: Int64 = total_dur_ns / unit
+            let sec_p: (Bool, Int64) = if total_dur_ns % unit != 0i64 then add_i64(base, 1i64) else (true, base) end
+            if !sec_p.0 then
+                (false, "overflow", "extended billable seconds overflow", 0i64)
+            else
+                (true, "", "", sec_p.1)
+            end
+        end
+    end
+end
+
+export pure fn check_extend_budget_and_totals(
+    res_max_budget: Int64,
+    old_cost: Int64,
+    new_cost: Int64,
+    owner_spent: Int64,
+    has_owner_limit: Bool,
+    owner_limit: Int64,
+    total_spent: Int64,
+    total_budget: Int64,
+    billable_sec: Int64
+) -> ExtendCheckOut
+    if res_max_budget > 0i64 && new_cost > res_max_budget then
+        ExtendCheckOut { ok: false, err_code: "budget_exceeded", message: "extended cost exceeds max_budget", billable_sec: billable_sec, delta: 0i64, new_owner_spent: 0i64, new_total_spent: 0i64 }
+    else
+        let delta: Int64 = if new_cost > old_cost then new_cost - old_cost else 0i64 end
+        let next_owner: (Bool, Int64) = add_i64(owner_spent, delta)
+        let next_total: (Bool, Int64) = add_i64(total_spent, delta)
+        if !next_owner.0 || !next_total.0 then
+            ExtendCheckOut { ok: false, err_code: "overflow", message: "budget overflow", billable_sec: billable_sec, delta: delta, new_owner_spent: 0i64, new_total_spent: 0i64 }
+        else
+            let ov_owner: Bool = has_owner_limit && owner_limit > 0i64 && next_owner.1 > owner_limit
+            let ov_tot: Bool = total_budget > 0i64 && next_total.1 > total_budget
+            if ov_owner || ov_tot then
+                ExtendCheckOut { ok: false, err_code: "budget_exceeded", message: "budget exceeded", billable_sec: billable_sec, delta: delta, new_owner_spent: 0i64, new_total_spent: 0i64 }
+            else
+                ExtendCheckOut { ok: true, err_code: "", message: "", billable_sec: billable_sec, delta: delta, new_owner_spent: next_owner.1, new_total_spent: next_total.1 }
+            end
+        end
+    end
+end
+
+export pure fn sort_preemptible_for_machine(
+    active: Seq<PreemptibleResRec, 0, 2048>,
+    machine_id: Utf8<0, 4096>,
+    req_priority: Int64
+) -> Seq<PreemptibleResRec, 0, 2048>
+    let eligible: Seq<PreemptibleResRec, 0, 2048> = active.filter(fn(r: PreemptibleResRec) -> Bool do
+        str_eq(r.machine_id, machine_id) && r.preemptible && r.priority < req_priority
+    end)
+    eligible.sort(fn(a: PreemptibleResRec, b: PreemptibleResRec) -> Int8 do
+        if a.priority != b.priority then
+            if a.priority < b.priority then -1i8 else 1i8 end
+        else
+            if a.created_sec != b.created_sec then
+                if a.created_sec > b.created_sec then -1i8 else 1i8 end
+            else
+                if a.created_nsec != b.created_nsec then
+                    if a.created_nsec > b.created_nsec then -1i8 else 1i8 end
+                else
+                    str_cmp(a.id, b.id)
+                end
+            end
+        end
+    end)
+end
+
+pure fn cand_better(
+    a_id: Utf8<0, 4096>, a_cost: Int64, a_waste: Int64, a_res: UInt64,
+    b_id: Utf8<0, 4096>, b_cost: Int64, b_waste: Int64, b_res: UInt64,
+    packing: Utf8<0, 64>
+) -> Bool
+    if str_eq(packing, "lowest_cost") then
+        if a_cost != b_cost then
+            a_cost < b_cost
+        else
+            if a_waste != b_waste then
+                a_waste < b_waste
+            else
+                if a_res != b_res then a_res < b_res else str_cmp(a_id, b_id) < 0i8 end
+            end
+        end
+    else
+        if str_eq(packing, "least_allocated") then
+            if a_res != b_res then
+                a_res > b_res
+            else
+                if a_cost != b_cost then a_cost < b_cost else str_cmp(a_id, b_id) < 0i8 end
+            end
+        else
+            if a_waste != b_waste then
+                a_waste < b_waste
+            else
+                if a_res != b_res then
+                    a_res < b_res
+                else
+                    if a_cost != b_cost then a_cost < b_cost else str_cmp(a_id, b_id) < 0i8 end
+                end
+            end
+        end
+    end
+end
+
+export pure fn preemption_plan_better(cand: PreemptionChoiceRec, best: PreemptionChoiceRec, packing: Utf8<0, 64>) -> Bool
+    if !best.found then
+        true
+    else
+        if cand.victim_count != best.victim_count then
+            cand.victim_count < best.victim_count
+        else
+            if cand.max_victim_prio != best.max_victim_prio then
+                cand.max_victim_prio < best.max_victim_prio
+            else
+                cand_better(cand.machine_id, cand.cost, cand.accel_waste, cand.residual_ppm, best.machine_id, best.cost, best.accel_waste, best.residual_ppm, packing)
+            end
+        end
+    end
+end
+
+export pure fn validate_group_inputs(group_id: Utf8<0, 4096>, req_ids: Seq<Utf8<0, 4096>, 0, 512>) -> ValidateOutcome
+    if !trimmed_nonempty(group_id) then
+        err_v("invalid_request", "group_id must be non-empty without surrounding whitespace")
+    else
+        if req_ids.len() == 0u64 then
+            err_v("invalid_request", "group must contain at least one request")
+        else
+            let fin: (ValidateOutcome, Set<Utf8<0, 4096>, 512>) = fold req_ids init (ok_v(), set_new<Utf8<0, 4096>, 512>()) max_steps 512 |acc, id|
+                if !acc.0.ok then
+                    fold_break(acc)
+                else
+                    if acc.1.has(id) then
+                        fold_break((err_v("invalid_request", "duplicate request_id in group"), acc.1))
+                    else
+                        let r: Result<Set<Utf8<0, 4096>, 512>, Unit> = acc.1.add(id)
+                        let ns: Set<Utf8<0, 4096>, 512> = match r
+                            Ok(s) -> s
+                            Err(_) -> acc.1
+                        end
+                        fold_continue((ok_v(), ns))
+                    end
+                end
+            end
+            fin.0
+        end
+    end
+end
+
+export pure fn validate_upsert_machine_state(
+    other_cpu: Int64,
+    other_mem: Int64,
+    other_accel: Int64,
+    new_cpu: Int64,
+    new_mem: Int64,
+    new_accel_total: Int64,
+    exists: Bool,
+    controls_still_ok: Bool,
+    cur_cpu_used: Int64,
+    cur_mem_used: Int64,
+    old_pools: Seq<UpsertOldPool, 0, 128>,
+    new_pools: Seq<UpsertNewPool, 0, 128>
+) -> ValidateOutcome
+    let c1: (Bool, Int64) = add_i64(other_cpu, new_cpu)
+    let c2: (Bool, Int64) = add_i64(other_mem, new_mem)
+    let c3: (Bool, Int64) = add_i64(other_accel, new_accel_total)
+    if !c1.0 || !c2.0 || !c3.0 then
+        err_v("overflow", "cluster capacity overflows")
+    else
+        if !exists then
+            ok_v()
+        else
+            if !controls_still_ok then
+                err_v("machine_busy", "cannot remove active grant controls")
+            else
+                if new_cpu < cur_cpu_used || new_mem < cur_mem_used then
+                    err_v("machine_busy", "shrunk cpu or memory below active usage")
+                else
+                    fold old_pools init ok_v() max_steps 128 |acc, op|
+                        if !acc.ok then
+                            fold_break(acc)
+                        else
+                            if op.used == 0i64 then
+                                fold_continue(acc)
+                            else
+                                let found_opt: Option<UpsertNewPool> = fold new_pools init None<UpsertNewPool> max_steps 128 |_, np|
+                                    if str_eq(np.model, op.model) then fold_break(Some(np)) else fold_continue(None<UpsertNewPool>) end
+                                end
+                                match found_opt
+                                    None -> fold_break(err_v("machine_busy", "cannot remove in-use accelerator"))
+                                    Some(np) -> do
+                                        if np.total < op.used || np.vram_mib < op.vram_mib || (op.max_used_dev >= 0i64 && op.max_used_dev >= np.total) then
+                                            fold_break(err_v("machine_busy", "accelerator capacity or device range below active usage"))
+                                        else
+                                            fold_continue(acc)
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+export pure fn validate_remove_machine(exists: Bool, active_count: Int64, machine_count: Int64) -> ValidateOutcome
+    if !exists then
+        err_v("not_found", "machine not found")
+    else
+        if active_count > 0i64 then
+            err_v("machine_busy", "machine has active reservations")
+        else
+            if machine_count <= 1i64 then
+                err_v("invalid_inventory", "cannot remove the last machine")
+            else
+                ok_v()
+            end
+        end
+    end
+end
+
+export pure fn remove_busy_denied() -> Bool
+    !validate_remove_machine(true, 2i64, 3i64).ok
+end
+
+export pure fn check_ops_suite() -> Bool
+    let devs: Seq<Int64, 0, 1024> = assign_device_ids(4i64, 1i64, [1i64], 2i64)
+    let dev0: Int64 = devs.get(0u64).unwrap_or(-1i64)
+    let dev1: Int64 = devs.get(1u64).unwrap_or(-1i64)
+    let trim: TrimHistoryOut = trim_request_history([ReqHistoryEntry { request_id: "a", exists: true, is_active: false }, ReqHistoryEntry { request_id: "b", exists: true, is_active: true }, ReqHistoryEntry { request_id: "c", exists: true, is_active: false }], 1i64, 3i64, 1i64)
+    let ext: ExtendCheckOut = check_extend_budget_and_totals(500i64, 100i64, 250i64, 100i64, true, 300i64, 100i64, 1000i64, 20i64)
+    let sorted_v: Seq<PreemptibleResRec, 0, 2048> = sort_preemptible_for_machine([PreemptibleResRec { id: "r2", machine_id: "m1", priority: 2i64, created_sec: 10i64, created_nsec: 0i64, preemptible: true }, PreemptibleResRec { id: "r1", machine_id: "m1", priority: 1i64, created_sec: 5i64, created_nsec: 0i64, preemptible: true }, PreemptibleResRec { id: "r3", machine_id: "m1", priority: 5i64, created_sec: 20i64, created_nsec: 0i64, preemptible: true }], "m1", 5i64)
+    let v0: PreemptibleResRec = sorted_v.get(0u64).unwrap_or(PreemptibleResRec { id: "", machine_id: "", priority: 0i64, created_sec: 0i64, created_nsec: 0i64, preemptible: false })
+    let rm_last: ValidateOutcome = validate_remove_machine(true, 0i64, 1i64)
+    devs.len() == 2u64 && dev0 == 0i64 && dev1 == 2i64 && trim.should_trim && trim.to_delete.len() == 1u64 && ext.ok && ext.delta == 150i64 && sorted_v.len() == 2u64 && str_eq(v0.id, "r1") && !rm_last.ok
+end

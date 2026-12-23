@@ -2,16 +2,14 @@ package fabrica
 
 import (
 	"bytes"
-	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"path"
 	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
+
+	"github.com/WillBeebe/fabrica/internal/farigrants"
 )
 
 // Grants is an opt-in strict execution contract. Omitted models and scopes
@@ -31,8 +29,6 @@ func (r *ReserveRequest) UnmarshalJSON(data []byte) error {
 	if err := dec.Decode(&req); err != nil {
 		return err
 	}
-	// The regular decoder accepts null as a nil pointer and merges duplicate
-	// objects. Read the grant subtree independently for those ambiguities.
 	check := json.NewDecoder(bytes.NewReader(data))
 	check.UseNumber()
 	if err := checkGrantJSON(check, false); err != nil {
@@ -105,8 +101,8 @@ type Controls struct {
 }
 
 func validGrantID(v string) bool {
-	return v != "" && utf8.ValidString(v) && !strings.ContainsAny(v, "*?[]") &&
-		strings.IndexFunc(v, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) < 0
+	ok, err := farigrants.TryValidGrantId(v)
+	return err == nil && ok
 }
 
 func cloneGrants(g *Grants) *Grants {
@@ -126,53 +122,84 @@ func cloneControls(c *Controls) *Controls {
 	return &cp
 }
 
+func toFariModelLimits(in []ModelLimit) []farigrants.ModelLimitRec {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]farigrants.ModelLimitRec, len(in))
+	for i, m := range in {
+		out[i] = farigrants.ModelLimitRec{Model: m.Model, MaxTokens: m.MaxTokens, MaxSpendMicros: m.MaxSpendMicros}
+	}
+	return out
+}
+
+func toFariWorkspaceScopes(in []WorkspaceScope) []farigrants.WorkspaceScopeRec {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]farigrants.WorkspaceScopeRec, len(in))
+	for i, s := range in {
+		out[i] = farigrants.WorkspaceScopeRec{Kind: s.Kind, Path: s.Path, Access: s.Access}
+	}
+	return out
+}
+
+func toFariControls(c *Controls) (bool, farigrants.ControlsRec) {
+	if c == nil {
+		return false, farigrants.ControlsRec{}
+	}
+	return true, farigrants.ControlsRec{
+		Cpu:                c.CPU,
+		Memory:             c.Memory,
+		ModelGate:          c.ModelGate,
+		WorkspaceIsolation: c.WorkspaceIsolation,
+		Models:             toFariModelLimits(c.Models),
+		Workspace:          toFariWorkspaceScopes(c.Workspace),
+	}
+}
+
 // NormalizeGrants validates without reading the filesystem. It returns an
 // independent copy in canonical order suitable for signing and comparison.
 func NormalizeGrants(g *Grants) (*Grants, error) {
 	if g == nil {
 		return nil, nil
 	}
-	cp := cloneGrants(g)
-	slices.SortFunc(cp.Models, func(a, b ModelLimit) int { return cmp.Compare(a.Model, b.Model) })
-	for i, m := range cp.Models {
-		if !validGrantID(m.Model) || m.MaxTokens < 0 || m.MaxSpendMicros < 0 || m.MaxTokens == 0 && m.MaxSpendMicros == 0 {
-			return nil, fmt.Errorf("%w: model %q needs an exact ID and positive token or spend limit", ErrInvalidRequest, m.Model)
-		}
-		if i > 0 && cp.Models[i-1].Model == m.Model {
-			return nil, fmt.Errorf("%w: duplicate model %q", ErrInvalidRequest, m.Model)
-		}
+	res, err := farigrants.TryNormalizeGrants(toFariModelLimits(g.Models), toFariWorkspaceScopes(g.Workspace))
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalidRequest, err)
 	}
-	slices.SortFunc(cp.Workspace, func(a, b WorkspaceScope) int { return cmp.Compare(a.Path, b.Path) })
-	paths := make(map[string]bool, len(cp.Workspace))
-	for _, scope := range cp.Workspace {
-		p := scope.Path
-		if !path.IsAbs(p) || p == "/" || path.Clean(p) != p || strings.TrimSpace(p) != p || !utf8.ValidString(p) ||
-			strings.ContainsAny(p, "*?[]\\") || strings.IndexFunc(p, unicode.IsControl) >= 0 {
-			return nil, fmt.Errorf("%w: invalid workspace path %q", ErrInvalidRequest, p)
-		}
-		if (scope.Kind != "file" && scope.Kind != "directory" && scope.Kind != "repo") || (scope.Access != "read" && scope.Access != "read_write") {
-			return nil, fmt.Errorf("%w: invalid workspace kind or access for %q", ErrInvalidRequest, p)
-		}
-		// Parents precede children in lexical order, but need not be adjacent.
-		for name := p; name != "/"; name = path.Dir(name) {
-			if paths[name] {
-				return nil, fmt.Errorf("%w: overlapping workspace path %q", ErrInvalidRequest, p)
-			}
-		}
-		paths[p] = true
+	if !res.Ok {
+		return nil, fmt.Errorf("%w: %s", ErrInvalidRequest, res.Message)
 	}
-	return cp, nil
+	var models []ModelLimit
+	if len(res.Models) > 0 {
+		models = make([]ModelLimit, len(res.Models))
+		for i, m := range res.Models {
+			models[i] = ModelLimit{Model: m.Model, MaxTokens: m.MaxTokens, MaxSpendMicros: m.MaxSpendMicros}
+		}
+	} else if g.Models != nil {
+		models = []ModelLimit{}
+	}
+	var scopes []WorkspaceScope
+	if len(res.Workspace) > 0 {
+		scopes = make([]WorkspaceScope, len(res.Workspace))
+		for i, s := range res.Workspace {
+			scopes[i] = WorkspaceScope{Kind: s.Kind, Path: s.Path, Access: s.Access}
+		}
+	} else if g.Workspace != nil {
+		scopes = []WorkspaceScope{}
+	}
+	return &Grants{Models: models, Workspace: scopes}, nil
 }
 
 func validateControls(c *Controls) error {
-	if c == nil {
-		return nil
+	hasC, cr := toFariControls(c)
+	out, err := farigrants.TryValidateControls(hasC, cr)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidInventory, err)
 	}
-	if len(c.Models) > 0 && !c.ModelGate || len(c.Workspace) > 0 && !c.WorkspaceIsolation {
-		return fmt.Errorf("%w: declared scopes require matching enforcement controls", ErrInvalidInventory)
-	}
-	if _, err := NormalizeGrants(&Grants{Models: c.Models, Workspace: c.Workspace}); err != nil {
-		return fmt.Errorf("%w: controls: %v", ErrInvalidInventory, err)
+	if !out.Ok {
+		return fmt.Errorf("%w: controls: %s", ErrInvalidInventory, out.Message)
 	}
 	return nil
 }
@@ -181,31 +208,9 @@ func controlsMatch(c *Controls, g *Grants, cpu, mem int64) bool {
 	if g == nil {
 		return true
 	}
-	if c == nil || !c.ModelGate || !c.WorkspaceIsolation || (cpu > 0 && !c.CPU) || (mem > 0 && !c.Memory) {
-		return false
-	}
-	for _, want := range g.Models {
-		if !slices.ContainsFunc(c.Models, func(have ModelLimit) bool {
-			return have.Model == want.Model && have.MaxTokens >= want.MaxTokens && have.MaxSpendMicros >= want.MaxSpendMicros
-		}) {
-			return false
-		}
-	}
-	for _, want := range g.Workspace {
-		if !slices.ContainsFunc(c.Workspace, func(have WorkspaceScope) bool {
-			if have.Access != "read_write" && want.Access == "read_write" {
-				return false
-			}
-			if have.Path == want.Path {
-				return have.Kind == want.Kind
-			}
-			// A repo is a specific directory with its own .git metadata.
-			return want.Kind != "repo" && have.Kind != "file" && strings.HasPrefix(want.Path, have.Path+"/")
-		}) {
-			return false
-		}
-	}
-	return true
+	hasC, cr := toFariControls(c)
+	ok, err := farigrants.TryControlsMatch(hasC, cr, true, toFariModelLimits(g.Models), toFariWorkspaceScopes(g.Workspace), cpu, mem)
+	return err == nil && ok
 }
 
 // Keep old request fingerprints byte-for-byte and bind the canonical grant
