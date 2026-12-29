@@ -6,7 +6,7 @@ Fabrica (`github.com/WillBeebe/fabrica`) manages bounded-time CPU, memory, and a
 
 - **Zero new Python:** Never create new `.py` files or inline `python3` blocks in scripts, site builders, CI workflows, Makefiles, validation helpers, or tests.
 - **Default to stdlib-only Go + Fari:**
-  - Keep the core scheduler, grant enforcement, persistence store, and CLIs (`cmd/fabrica`, `cmd/fabrica-site`) in stdlib-only Go 1.26+.
+  - Keep the core scheduler, grant enforcement, persistence store, and CLIs (`cmd/fabrica`, `cmd/fabrica-site`) in stdlib-only Go 1.27+.
   - Express new policy/decision rules in `.fari` where supported.
 - The website lives in `WillBeebe/catena-docs` under `sites/fabrica/`; `cmd/fabrica-site` here only validates agent reports.
 

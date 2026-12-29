@@ -138,9 +138,9 @@ func toFariMachineValidateInput(m Machine) farisched.MachineValidateInput {
 		accels = append(accels, farisched.AccelSpec{Model: a.Model, Count: a.Count, VramMib: a.VRAMMiB})
 	}
 	return farisched.MachineValidateInput{
-		Id:         m.ID,
-		CpuMilli:   m.CPUMilli,
-		MemoryMib:  m.MemoryMiB,
+		Id:           m.ID,
+		CpuMilli:     m.CPUMilli,
+		MemoryMib:    m.MemoryMiB,
 		Accelerators: accels,
 		Cost: farisched.CostModelRec{
 			BasePerSec:      m.Cost.BasePerSec,
@@ -246,25 +246,25 @@ func NewScheduler(inv Inventory, opts ...Option) (*Scheduler, error) {
 }
 
 type normalizedRequest struct {
-	grants          *Grants
-	requestID       string
-	owner           string
-	cpuMilli        int64
-	memMiB          int64
-	ttl             time.Duration
-	billableSec     int64
-	maxBudget       int64
-	packing         PackingPolicy
-	reqLabels       []farisched.KV
-	forbidLabels    []farisched.KV
-	allowedMachines []string
+	grants           *Grants
+	requestID        string
+	owner            string
+	cpuMilli         int64
+	memMiB           int64
+	ttl              time.Duration
+	billableSec      int64
+	maxBudget        int64
+	packing          PackingPolicy
+	reqLabels        []farisched.KV
+	forbidLabels     []farisched.KV
+	allowedMachines  []string
 	excludedMachines []string
-	exactAccels     []farisched.AccelReqInput
-	wildcardAccels  []farisched.AccelReqInput
-	totalAccelUnits int64
-	priority        int64
-	preemptible     bool
-	fingerprint     string
+	exactAccels      []farisched.AccelReqInput
+	wildcardAccels   []farisched.AccelReqInput
+	totalAccelUnits  int64
+	priority         int64
+	preemptible      bool
+	fingerprint      string
 }
 
 // ValidateReserveRequest validates a ReserveRequest's fields independently of
@@ -295,21 +295,21 @@ func normalizeRequestWithDefault(req ReserveRequest, defaultPacking PackingPolic
 		accels[i] = farisched.AccelReqInput{Model: a.Model, Count: a.Count, MinVramMib: a.MinVRAMMiB}
 	}
 	in := farisched.ReserveRequestInput{
-		RequestId:       req.RequestID,
-		Owner:           req.Owner,
-		CpuMilli:        req.CPUMilli,
-		MemoryMib:       req.MemoryMiB,
-		Accelerators:    accels,
-		HasTtl:          req.TTL != 0,
-		TtlNs:           int64(req.TTL),
-		HasDurationSec:  req.DurationSeconds != 0,
-		DurationSeconds: req.DurationSeconds,
-		MaxBudget:       req.MaxBudget,
-		Packing:         string(req.Packing),
-		DefaultPacking:  string(defaultPacking),
-		RequiredLabels:  mapToKV(req.RequiredLabels),
-		ForbiddenLabels: mapToKV(req.ForbiddenLabels),
-		AllowedMachines: req.AllowedMachines,
+		RequestId:        req.RequestID,
+		Owner:            req.Owner,
+		CpuMilli:         req.CPUMilli,
+		MemoryMib:        req.MemoryMiB,
+		Accelerators:     accels,
+		HasTtl:           req.TTL != 0,
+		TtlNs:            int64(req.TTL),
+		HasDurationSec:   req.DurationSeconds != 0,
+		DurationSeconds:  req.DurationSeconds,
+		MaxBudget:        req.MaxBudget,
+		Packing:          string(req.Packing),
+		DefaultPacking:   string(defaultPacking),
+		RequiredLabels:   mapToKV(req.RequiredLabels),
+		ForbiddenLabels:  mapToKV(req.ForbiddenLabels),
+		AllowedMachines:  req.AllowedMachines,
 		ExcludedMachines: req.ExcludedMachines,
 	}
 	out, err := farisched.TryNormalizeRequest(in)

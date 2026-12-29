@@ -38,7 +38,7 @@
 
 > **“I can spare a GPU until four.”** Which job fits? How much memory goes with it? Is there room in the budget? And if the same request arrives twice, how many slots did we promise? **One.** Finish early so someone else can use the slot — the return matters as much as the allocation.
 
-> **Status:** Experimental standalone first milestone (Go 1.26, standard library only).
+> **Status:** Experimental standalone first milestone (Go 1.27, standard library only).
 
 `fabrica` is a deterministic, concurrency-safe cooperative scheduler for local compute resources (CPU millicores, memory MiB, and discrete accelerators) with explicit time-bounded reservations, exact integer budget accounting, idempotent request retries, and overflow-checked arithmetic.
 

@@ -550,14 +550,14 @@ func DemoScenario() (Inventory, Trace) {
 		events[i] = ev
 	}
 	return Inventory{
-			DefaultPacking: PackingPolicy(spec.DefaultPacking),
-			TotalBudget:    spec.TotalBudget,
-			OwnerBudgets:   budgets,
-			Machines:       machines,
-		}, Trace{
-			Name:        spec.TraceName,
-			Description: spec.TraceDescription,
-			StartTime:   &start,
-			Events:      events,
-		}
+		DefaultPacking: PackingPolicy(spec.DefaultPacking),
+		TotalBudget:    spec.TotalBudget,
+		OwnerBudgets:   budgets,
+		Machines:       machines,
+	}, Trace{
+		Name:        spec.TraceName,
+		Description: spec.TraceDescription,
+		StartTime:   &start,
+		Events:      events,
+	}
 }
