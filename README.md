@@ -20,7 +20,7 @@
 
 <p align="center">
   <a href="https://fabrica.fyi">Website</a> ·
-  <a href="site/agents.md">Agent Brief</a> ·
+  <a href="https://github.com/WillBeebe/catena-docs/blob/main/sites/fabrica/site/agents.md">Agent Brief</a> ·
   <a href="#working-commands">Commands</a> ·
   <a href="examples/exchange">Exchange Example</a> ·
   <a href="#current-limitations">Limits</a> ·
@@ -38,7 +38,7 @@
 
 > **“I can spare a GPU until four.”** Which job fits? How much memory goes with it? Is there room in the budget? And if the same request arrives twice, how many slots did we promise? **One.** Finish early so someone else can use the slot — the return matters as much as the allocation.
 
-> **Status:** Experimental standalone first milestone (Go 1.26, standard library only).
+> **Status:** Experimental standalone first milestone (Go 1.27, standard library only).
 
 `fabrica` is a deterministic, concurrency-safe cooperative scheduler for local compute resources (CPU millicores, memory MiB, and discrete accelerators) with explicit time-bounded reservations, exact integer budget accounting, idempotent request retries, and overflow-checked arithmetic.
 
@@ -189,4 +189,4 @@ The [Cogitamus research project](https://cogitamus.fyi/) tests whether a frozen 
 
 ## Website
 
-The static site for [fabrica.fyi](https://fabrica.fyi) lives in [site/](site/) and has no dependencies. Check it with `go run ./cmd/fabrica-site --check`, or run `go run ./cmd/fabrica-site` and serve `site/dist`. To deploy, set the Vercel root directory to `site`.
+The static site for [fabrica.fyi](https://fabrica.fyi) lives in [catena-docs](https://github.com/WillBeebe/catena-docs/tree/main/sites/fabrica), which checks and deploys it.
