@@ -9,4 +9,3 @@
 *.priv
 *.private.json
 /private/
-site/dist/
